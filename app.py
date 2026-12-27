@@ -25,7 +25,7 @@ from vision.detectors import MODELS_DIR, available_models, one_name_per_object, 
 from vision.drawing import draw, hide_heads
 from vision.history import ExperimentRecorder
 from vision.machine import best_for_this_computer
-from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker
+from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker, everyone_in
 from vision.regions import Region
 from vision.settings import load_settings
 from vision.video import allow_sharp_video, open_upload
@@ -273,14 +273,15 @@ def tiles_html(now: Snapshot) -> str:
 
 def find_in_photo(picture: np.ndarray, detector) -> tuple[np.ndarray, dict[str, int]]:
     height, width = picture.shape[:2]
-    found = one_name_per_object(detector.detect(picture))
+    raw = detector.detect(picture)
+    found = one_name_per_object(raw)
     everything = [
         SeenObject(i, detector.label(c), tuple(map(float, box)), float(score), hidden=False)
         for i, (box, c, score) in enumerate(zip(found.xyxy, found.class_id, found.confidence) if len(found) else ())
     ]
     objects = tuple(item for item in everything if item.score >= slider)
-    people = tuple(item.box for item in everything if item.label == "person")
-    snapshot = Snapshot(objects=objects, size=(width, height), person_boxes=people, seen=(0, 0, width, height))
+    everyone = everyone_in(raw, detector)
+    snapshot = Snapshot(objects=objects, size=(width, height), person_boxes=everyone, seen=(0, 0, width, height))
     return draw(picture, snapshot, Region.whole(), blur), count_by_label(objects)
 
 

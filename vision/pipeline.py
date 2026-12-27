@@ -94,11 +94,7 @@ class Pipeline:
         found = self.detector.detect(picture[y1:y2, x1:x2], SCORE_FLOOR)
         if len(found):
             found.xyxy = found.xyxy + np.array([x1, y1, x1, y1], np.float32)
-        person_boxes = tuple(
-            _as_box(box)
-            for box, class_id in (zip(found.xyxy, found.class_id) if len(found) else ())
-            if self.detector.label(class_id) == "person"
-        )
+        person_boxes = everyone_in(found, self.detector)
         if len(found):
             found = one_name_per_object(found[options.region.contains(found.xyxy, width, height)])
 
@@ -135,6 +131,13 @@ class Pipeline:
             )
             if number >= 0  # -1 means "not sure yet"
         ]
+
+
+def everyone_in(found, detector) -> tuple[Box, ...]:
+    """Every person box, however unsure, for blurring. Ask before doubles are removed, or somebody could be missed."""
+    if not len(found):
+        return ()
+    return tuple(_as_box(box) for box, c in zip(found.xyxy, found.class_id) if detector.label(c) == "person")
 
 
 def _as_box(values) -> Box:

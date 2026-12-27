@@ -109,6 +109,15 @@ def test_one_animal_seen_as_dog_and_cat_is_counted_once_under_the_surer_name():
     assert player.play(scene(), 1).counts == {"cat": 1}
 
 
+def test_a_person_the_model_mistakes_for_something_else_is_still_blurred():
+    same_place = (300, 100, 500, 500)
+    player = Player()
+    player.pipeline = Pipeline(Doubtful(("dog", 0.9, same_place), ("person", 0.4, same_place)), FPS)
+    snapshot = player.play(scene(), 1)
+    assert snapshot.counts == {"dog": 1}
+    assert snapshot.person_boxes == (same_place,)
+
+
 def test_different_things_that_only_overlap_are_both_counted():
     player = Player()
     phone, dog = ("cell phone", 0.93, (300, 100, 440, 400)), ("dog", 0.7, (315, 210, 430, 330))
