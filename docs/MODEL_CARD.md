@@ -18,14 +18,21 @@
 
 ### Results
 
-| Version | AP50 | Cards found | Correct when it says "ID card" | False alarms on 150 photos without a card |
-|---|---|---|---|---|
-| YOLO26s, short trial on a laptop CPU (3 passes over 40% of the photos) | 0.988 | 94.5% | 97.7% | 9 |
-| YOLO26m, full training on Colab | | | | |
-| YOLO26s, full training on Colab | | | | |
+The finished 8-bit models, tested on photos that were never used in training.
 
-The joined model kept 100% of the original model's detections in a check on 80 photos, and needs about 4 ms
-more per picture. The trial never saw the photos without a card, which explains most of its false alarms.
+| Version | Card limit | Cards found, of 200 | False "ID card" on photos without a card |
+|---|---|---|---|
+| YOLO26s, short trial on a laptop CPU | 0.50 | 94.0% | 9 of 150 |
+| YOLO26s, full training on Google Colab | 0.50 | 99.0% | 13 of 150 |
+| **YOLO26s, full training, stricter limit (included)** | 0.70 | 96.0% | 3 of 75 |
+| YOLO26m, full training, stricter limit | 0.70 | 99.5% | 4 of 75 |
+
+- **Why a stricter limit?** The full training found more cards but also raised more false alarms. The limit was chosen
+  on 95 validation photos and half of the photos without a card: 0.70 is the lowest one without a false alarm there.
+  The table shows the results on the 200 test photos and the other half.
+- **Why not YOLO26m?** It found the most cards, but in a picture from our own room it called a phone an ID card (0.87).
+- **The first 80 objects did not get worse:** YOLO26s gave 236 detections on 38 photos, and all 236 were still there
+  after the ID card was added.
 
 ## Known limits
 

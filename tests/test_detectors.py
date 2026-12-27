@@ -1,8 +1,9 @@
 """Turning raw model output into boxes on the original picture."""
 
 import numpy as np
+import supervision as sv
 
-from vision.detectors import COCO80, decode_rfdetr, decode_yolo, input_shape_for, letterbox
+from vision.detectors import COCO80, above_own_limit, decode_rfdetr, decode_yolo, input_shape_for, letterbox
 
 BOTTLE, CUP = COCO80.index("bottle"), COCO80.index("cup")
 
@@ -14,6 +15,13 @@ def yolo_output(rows, classes=80):
         out[:4, i] = cx, cy, w, h
         out[4 + c, i] = s
     return out
+
+
+def test_an_object_with_a_limit_of_its_own_must_be_surer_than_the_others():
+    boxes = np.array([[0, 0, 10, 10], [20, 0, 30, 10], [40, 0, 50, 10]], np.float32)
+    found = sv.Detections(xyxy=boxes, confidence=np.array([0.6, 0.8, 0.6]), class_id=np.array([1, 1, 0]))
+    kept = above_own_limit(found, ("bottle", "id card"), {"id card": 0.7})
+    assert kept.class_id.tolist() == [1, 0] and kept.confidence.tolist() == [0.8, 0.6]
 
 
 def test_letterbox_fills_the_model_input_without_stretching():

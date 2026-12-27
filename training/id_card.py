@@ -121,8 +121,9 @@ def publish(size: str, new_head: Path, found: float, sample_photos: Path) -> Pat
     folder.mkdir(parents=True, exist_ok=True)
     ov.save_model(converted, folder / "model.xml", compress_to_fp16=True)
     info = dict(
-        title=f"{size.upper()} + ID card (my training)", family="yolo", labels=LABELS, found=found, replaces=size
+        title=f"YOLO26{size[-1]} + ID card (my training)", family="yolo", labels=LABELS, found=found, replaces=size
     )
+    info["limits"] = {"id card": 0.7}  # the lowest limit without a false card on the practice photos, see MODEL_CARD.md
     (folder / "info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     return folder
 

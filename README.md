@@ -3,7 +3,7 @@
 A live dashboard that finds and counts everyday objects on a webcam, shows how full a room is, and warns
 when something is left behind. Built for the NVIDIA AI Vision Challenge student project.
 
-![The dashboard finds a steel bottle on a live webcam](docs/dashboard.png)
+![The dashboard counts two bottles, a cup and a phone on a live webcam](docs/dashboard.png)
 
 ## Start it (Windows)
 
@@ -48,6 +48,7 @@ webcam -> newest picture -> crop to region -> model -> track -> steady counts ->
 ## Models
 
 Measured on an Intel i7-1355U laptop. Details and how to repeat it: [docs/BENCHMARK.md](docs/BENCHMARK.md).
+The same models on a real desk: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 
 | Model | Objects found | Overlapped objects found | Time per picture |
 |---|---|---|---|
@@ -59,9 +60,9 @@ Measured on an Intel i7-1355U laptop. Details and how to repeat it: [docs/BENCHM
 ## An 81st object
 
 YOLO knows 80 objects and an ID card is not one of them. `training/` adds it: the original model stays
-frozen and only a new output is trained, so the first 80 objects cannot get worse. A short trial version is
-included: choose **YOLO26s + ID card** in the Model list. On 200 photos of card designs it had never seen, it
-found 94.5% of the cards ([details](docs/MODEL_CARD.md)).
+frozen and only a new output is trained, so the first 80 objects cannot get worse. Choose
+**YOLO26s + ID card (my training)** in the Model list. On 200 photos of card designs it had never seen, it found
+96% of the cards ([details](docs/MODEL_CARD.md)).
 Open [the notebook](training/train_id_card.ipynb) in Google Colab to repeat it.
 
 ## Tests

@@ -1,5 +1,5 @@
 {
-  "title": "YOLO26s + ID card (short trial training)",
+  "title": "YOLO26s + ID card (my training)",
   "family": "yolo",
   "labels": [
     "person",
@@ -85,5 +85,8 @@
     "id card"
   ],
   "found": 49.1,
-  "replaces": "yolo26s"
+  "replaces": "yolo26s",
+  "limits": {
+    "id card": 0.7
+  }
 }

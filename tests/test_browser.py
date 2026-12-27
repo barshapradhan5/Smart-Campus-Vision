@@ -174,9 +174,12 @@ def test_every_page_opens_without_an_error(page):
             assert technical not in page.inner_text("section.stMain, [data-testid=stMain]"), f"{technical!r} on {name}"
 
 
-def test_photo_page_finds_people(page):
+@pytest.mark.parametrize("width", [810, 240])  # as it is, and as small as pictures from a web search
+def test_photo_page_finds_people(page, tmp_path, width):
+    small = tmp_path / f"photo_{width}.png"
+    cv2.imwrite(str(small), cv2.resize(cv2.imread(str(PHOTO)), (width, width * 4 // 3)))
     page.get_by_role("tab", name="Photo").click()
-    page.locator('input[type="file"]').first.set_input_files(str(PHOTO))
+    page.locator('input[type="file"]').first.set_input_files(str(small))
     panel = page.get_by_role("tabpanel", name="Photo")
     assert wait_until(lambda: re.search(r"person\s*[34]", panel.inner_text()) is not None)
     assert no_errors(page)

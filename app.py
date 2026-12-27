@@ -305,6 +305,9 @@ if photo.open:
         if upload:
             image = ImageOps.exif_transpose(Image.open(upload)).convert("RGB")  # phones store photos sideways
             image.thumbnail((1920, 1920))
+            if max(image.size) < 960:  # enlarge small pictures from the web, or the labels would cover the object
+                factor = 960 / max(image.size)
+                image = image.resize((round(image.width * factor), round(image.height * factor)))
             show_result(
                 *find_in_photo(np.array(image)[:, :, ::-1].copy(), get_detector("rfdetr_s" if careful else photo_key))
             )

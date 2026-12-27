@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -48,6 +48,7 @@ class ModelInfo:
     found: float  # share of objects found in our accuracy test; used to rank models
     auto: bool = True  # may the app choose this model by itself?
     replaces: str | None = None  # an own-trained model takes the place of the one it grew from
+    limits: dict[str, float] = field(default_factory=dict)  # objects that need a stricter limit than the slider
 
     @classmethod
     def load(cls, folder: Path) -> ModelInfo:
@@ -162,7 +163,8 @@ class Detector:
             tensor, scale, pad = letterbox(picture, shape)
             request = self._request(shape)
             request.infer({0: tensor})
-            return decode_yolo(np.array(request.get_output_tensor(0).data[0]), scale, pad, min_score)
+            found = decode_yolo(np.array(request.get_output_tensor(0).data[0]), scale, pad, min_score)
+            return above_own_limit(found, self.labels, self.info.limits)
 
     def _detect_rfdetr(self, picture: np.ndarray, width: int, height: int, min_score: float) -> sv.Detections:
         side = 512  # RF-DETR Small always looks at a 512 x 512 picture
@@ -177,6 +179,14 @@ class Detector:
 
     def label(self, class_id: int) -> str:
         return self.labels[int(class_id)]
+
+
+def above_own_limit(found: sv.Detections, labels: tuple[str, ...], limits: dict[str, float]) -> sv.Detections:
+    """A newly trained object is reported too easily, so it has to be surer than the others to be shown."""
+    if not limits or not len(found):
+        return found
+    needed = np.array([limits.get(labels[c], 0.0) for c in found.class_id])
+    return found[found.confidence >= needed]
 
 
 def one_name_per_object(found: sv.Detections) -> sv.Detections:
