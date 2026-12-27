@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import html
 import os
-import tempfile
 import time
 
 import altair as alt
@@ -23,12 +22,13 @@ from streamlit_webrtc import WebRtcMode, webrtc_streamer
 
 from vision.counting import SeenObject, count_by_label
 from vision.detectors import MODELS_DIR, available_models, open_detector
-from vision.drawing import draw
+from vision.drawing import draw, hide_heads
 from vision.history import ExperimentRecorder
 from vision.machine import best_for_this_computer
 from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker
 from vision.regions import Region
 from vision.settings import load_settings
+from vision.video import open_upload
 
 SETTINGS = load_settings()
 MODELS = available_models()
@@ -153,7 +153,7 @@ with st.sidebar:
     model_key = auto_key if model_choice == "auto" else model_choice
     worker = get_worker(model_key, auto_fps)
     if playing != st.session_state.get("was_playing", False):  # just switched on or off: start counting afresh
-        worker.reset()
+        worker.reset(listening=playing)
         st.session_state.was_playing = playing
 
     if SETTINGS.model == "auto" and not playing and st.button("Test speed again", type="tertiary"):
@@ -185,7 +185,11 @@ def show_video(frame: av.VideoFrame) -> av.VideoFrame:
     current: Worker = worker
     picture = frame.to_ndarray(format="bgr24")
     current.submit(picture)
-    view = draw(picture, current.snapshot, current.options.region, current.options.blur_heads)
+    found = current.snapshot
+    if current.options.blur_heads:  # show exactly the picture the model looked at, so no head can outrun its blur
+        looked_at, found = current.last_result
+        picture = picture if looked_at is None else looked_at
+    view = draw(picture, found, current.options.region, current.options.blur_heads)
     return av.VideoFrame.from_ndarray(view, format="bgr24")
 
 
@@ -266,16 +270,13 @@ def tiles_html(now: Snapshot) -> str:
 def find_in_photo(picture: np.ndarray, detector) -> tuple[np.ndarray, dict[str, int]]:
     height, width = picture.shape[:2]
     found = detector.detect(picture)
-    objects = (
-        tuple(
-            SeenObject(i, detector.label(c), tuple(map(float, box)), float(score), hidden=False)
-            for i, (box, c, score) in enumerate(zip(found.xyxy, found.class_id, found.confidence))
-            if score >= slider
-        )
-        if len(found)
-        else ()
-    )
-    snapshot = Snapshot(objects=objects, size=(width, height))
+    everything = [
+        SeenObject(i, detector.label(c), tuple(map(float, box)), float(score), hidden=False)
+        for i, (box, c, score) in enumerate(zip(found.xyxy, found.class_id, found.confidence) if len(found) else ())
+    ]
+    objects = tuple(item for item in everything if item.score >= slider)
+    people = tuple(item.box for item in everything if item.label == "person")
+    snapshot = Snapshot(objects=objects, size=(width, height), person_boxes=people, seen=(0, 0, width, height))
     return draw(picture, snapshot, Region.whole(), blur), count_by_label(objects)
 
 
@@ -307,25 +308,21 @@ if video.open:
     with video:
         clip = st.file_uploader("Short video", ["mp4", "mov", "avi", "webm"])
         if clip and st.button("Analyse video"):
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as copy:
-                copy.write(clip.getbuffer())
-            reader = cv2.VideoCapture(copy.name)
-            rate, total = reader.get(cv2.CAP_PROP_FPS) or 25, int(reader.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
-            step = max(1, round(rate / 8))  # eight pictures per second are enough to follow objects
-            pipeline, rows = Pipeline(get_detector(model_key), rate / step), []
-            progress, screen = st.progress(0.0), st.empty()
-            for number in range(total):
-                if not reader.grab():
-                    break
-                if number % step:
-                    continue
-                _, picture = reader.retrieve()
-                result = pipeline.process(picture, number / rate, worker.options)
-                rows.append({"time": number / rate, **result.counts})
-                screen.image(draw(picture, result, region, blur), channels="BGR", width="stretch")
-                progress.progress(min(1.0, number / total))
-            reader.release()
-            os.unlink(copy.name)
+            rows, progress, screen = [], st.progress(0.0), st.empty()
+            with open_upload(clip.getbuffer()) as reader:
+                rate, total = reader.get(cv2.CAP_PROP_FPS) or 25, int(reader.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+                step = max(1, round(rate / 8))  # eight pictures per second are enough to follow objects
+                pipeline = Pipeline(get_detector(model_key), rate / step)
+                for number in range(total):
+                    if not reader.grab():
+                        break
+                    if number % step:
+                        continue
+                    _, picture = reader.retrieve()
+                    result = pipeline.process(picture, number / rate, worker.options)
+                    rows.append({"time": number / rate, **result.counts})
+                    screen.image(draw(picture, result, region, blur), channels="BGR", width="stretch")
+                    progress.progress(min(1.0, number / total))
             progress.empty()
             if rows:
                 most = pd.DataFrame(rows).fillna(0).drop(columns="time").max().astype(int)
@@ -338,23 +335,23 @@ if region_page.open:
         corners: list[tuple[float, float]] = st.session_state.setdefault("corners", [])
         buttons = st.columns(4)
         if buttons[0].button("Take a picture", width="stretch"):
-            st.session_state.still = None if worker.last_picture is None else worker.last_picture.copy()
+            st.session_state.still = worker.last_result  # the picture, and who was found in it
             corners.clear()
         if buttons[1].button("Undo last corner", width="stretch", disabled=not corners):
             corners.pop()
         if buttons[2].button("Save region", type="primary", width="stretch", disabled=len(corners) < 3):
-            st.session_state.region = Region(tuple(corners))
+            st.session_state.region, st.session_state.still = Region(tuple(corners)), None
             corners.clear()
             st.toast("Saved. Turn on 'Only count inside my region' in the left panel.")
             st.rerun()
         if buttons[3].button("Delete region", width="stretch", disabled=st.session_state.region is None):
             st.session_state.region = None
             st.rerun()
-        still = st.session_state.get("still")
+        still, found = st.session_state.get("still") or (None, None)
         if still is None:
             st.info("No picture yet. Start the camera, then press 'Take a picture'.")
         else:
-            view = still.copy()
+            view = hide_heads(still, found) if blur else still.copy()
             height, width = view.shape[:2]
             points = np.array([(x * width, y * height) for x, y in corners], np.int32).reshape(-1, 2)
             cv2.polylines(view, [points], len(points) > 2, (237, 58, 124), 3, cv2.LINE_AA)
@@ -467,7 +464,7 @@ def keep_fresh() -> None:
     shown: dict[str, str] = {}
     turn = 0
     while True:
-        now = worker.snapshot if playing else Snapshot()  # a last picture may still arrive after Stop
+        now = worker.snapshot
         if live.open:
             update(shown, "counts", counts_box, counts_html(now))
             if turn % 4 == 0:  # once a second; also lets Streamlit end this loop when the page is closed

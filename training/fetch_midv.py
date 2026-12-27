@@ -5,6 +5,8 @@
 
 MIDV-2020: ftp://smartengines.com/midv-2020/ (CC BY-SA 2.5). Every document is a mock-up and every
 face is computer-generated. Needs `curl`, which Windows 10 and later, macOS and Linux already have.
+
+The server offers no encrypted connection. What arrives is only ever opened as pictures and text, never run.
 """
 
 import io

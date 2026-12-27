@@ -13,7 +13,9 @@ from vision.regions import Region
 # Blue, green, red order, as OpenCV expects.
 VIOLET, GREEN = (237, 58, 124), (99, 143, 11)
 AMBER, GREY, WHITE = (11, 128, 217), (150, 150, 150), (255, 255, 255)
-HEAD_SHARE = 0.28  # the top part of a person's box that holds the head
+# How much of a person's box holds the head. Somebody standing: the top part. Somebody close to the camera fills
+# the box with head and shoulders, so there the width of the box is the better guide. The larger one counts.
+HEAD_OF_HEIGHT, HEAD_OF_WIDTH = 0.28, 0.75
 
 
 def draw(picture: np.ndarray, snapshot, region: Region, blur: bool = False) -> np.ndarray:
@@ -23,8 +25,7 @@ def draw(picture: np.ndarray, snapshot, region: Region, blur: bool = False) -> n
     def fit(box: Box) -> tuple[int, int, int, int]:
         return round(box[0] * scale_x), round(box[1] * scale_y), round(box[2] * scale_x), round(box[3] * scale_y)
 
-    people = [fit(o.box) for o in snapshot.objects if o.label == "person"]
-    view = blur_heads(picture, people) if blur else picture.copy()
+    view = hide_heads(picture, snapshot) if blur else picture.copy()
     if region != Region.whole():
         _show_region(view, region.pixels(width, height).astype(np.int32))
     left = {item.id: item.seconds for item in snapshot.left_behind}
@@ -44,16 +45,32 @@ def draw(picture: np.ndarray, snapshot, region: Region, blur: bool = False) -> n
     return view
 
 
+def hide_heads(picture: np.ndarray, snapshot) -> np.ndarray:
+    """Blur the head of everyone the model may have seen, however unsure it was.
+
+    Whatever the model has not looked at is blurred completely: a person there would go unnoticed.
+    """
+    height, width = picture.shape[:2]
+    view = cv2.resize(cv2.resize(picture, (32, 18), interpolation=cv2.INTER_AREA), (width, height))
+    if snapshot.seen is not None:
+        scale = np.array([width / snapshot.size[0], height / snapshot.size[1]] * 2)
+        x1, y1, x2, y2 = np.rint(np.array(snapshot.seen) * scale).astype(int)
+        heads_hidden = blur_heads(picture, [np.array(box) * scale for box in snapshot.person_boxes])
+        view[y1:y2, x1:x2] = heads_hidden[y1:y2, x1:x2]
+    return view
+
+
 def blur_heads(picture: np.ndarray, people: Iterable[Box]) -> np.ndarray:
     """Hide faces. The app counts people; it never needs to know who they are."""
     view = picture.copy()
     height, width = picture.shape[:2]
     for x1, y1, x2, y2 in people:
-        left, right = max(0, int(x1)), min(width, int(x2))
-        top, bottom = max(0, int(y1)), min(height, int(y1 + HEAD_SHARE * (y2 - y1)))
+        head = min(y2 - y1, max(HEAD_OF_HEIGHT * (y2 - y1), HEAD_OF_WIDTH * (x2 - x1)))
+        extra = 0.05 * (x2 - x1)
+        left, right = max(0, int(x1 - extra)), min(width, int(x2 + extra))
+        top, bottom = max(0, int(y1 - extra)), min(height, int(y1 + head))
         if right - left > 1 and bottom - top > 1:
-            head = view[top:bottom, left:right]
-            tiny = cv2.resize(head, (6, 6), interpolation=cv2.INTER_AREA)
+            tiny = cv2.resize(view[top:bottom, left:right], (6, 6), interpolation=cv2.INTER_AREA)
             view[top:bottom, left:right] = cv2.resize(tiny, (right - left, bottom - top))
     return view
 

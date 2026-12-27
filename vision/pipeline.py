@@ -51,6 +51,8 @@ class Snapshot:
     alert_count: int = 0
     best_scores: Mapping[str, float] = field(default_factory=dict)
     size: tuple[int, int] = (1280, 720)
+    person_boxes: tuple[Box, ...] = ()  # everyone the model may have seen, for blurring
+    seen: Box | None = None  # the part of the picture the model has looked at
     fps: float = 0.0
     latency_ms: float = 0.0
     pictures_in: int = 0
@@ -92,6 +94,12 @@ class Pipeline:
         found = self.detector.detect(picture[y1:y2, x1:x2], SCORE_FLOOR)
         if len(found):
             found.xyxy = found.xyxy + np.array([x1, y1, x1, y1], np.float32)
+        person_boxes = tuple(
+            _as_box(box)
+            for box, class_id in (zip(found.xyxy, found.class_id) if len(found) else ())
+            if self.detector.label(class_id) == "person"
+        )
+        if len(found):
             found = found[options.region.contains(found.xyxy, width, height)]
 
         best_scores: dict[str, float] = {}
@@ -111,6 +119,8 @@ class Pipeline:
             alert_count=self._alert_count,
             best_scores=best_scores,
             size=(width, height),
+            person_boxes=person_boxes,
+            seen=(x1, y1, x2, y2),
             latency_ms=(time.perf_counter() - started) * 1000,
         )
 
@@ -140,7 +150,9 @@ class Worker:
         self.history = History()
         self.recorder: ExperimentRecorder | None = None
         self.options = Options()
+        self.listening = True
         self.last_picture: np.ndarray | None = None
+        self._looked_at: np.ndarray | None = None
         self._make_backup = make_backup
         self._lock = threading.Lock()
         self._new_picture = threading.Event()
@@ -156,9 +168,17 @@ class Worker:
         with self._lock:
             return replace(self._snapshot, pictures_in=self._pictures_in, pictures_done=self._pictures_done)
 
+    @property
+    def last_result(self) -> tuple[np.ndarray | None, Snapshot]:
+        """The picture the model looked at last, with what it found in exactly that picture."""
+        with self._lock:
+            return self._looked_at, self._snapshot
+
     def submit(self, picture: np.ndarray) -> None:
         """Hand over a new picture. Any older picture still waiting is replaced."""
         with self._lock:
+            if not self.listening:
+                return
             self.last_picture = picture
             self._pictures_in += 1
             if not self._stopping and (self._thread is None or not self._thread.is_alive()):
@@ -166,10 +186,12 @@ class Worker:
                 self._thread.start()
         self._new_picture.set()
 
-    def reset(self) -> None:
-        """Clear counts between Stop and Start."""
+    def reset(self, listening: bool = True) -> None:
+        """Forget everything. After Stop we no longer listen: a few late pictures still arrive from the camera."""
         with self._lock:
             self.pipeline.reset()
+            self.listening = listening
+            self.last_picture = self._looked_at = None
             self._snapshot = Snapshot(notice=self._notice)
             self._finish_times.clear()
 
@@ -186,8 +208,11 @@ class Worker:
             self._new_picture.clear()
             if self._stopping:
                 return
+            picture = self.last_picture
+            if picture is None:
+                continue
             try:
-                self._handle(self.last_picture)
+                self._handle(picture)
                 self._failures = 0
             except Exception as problem:  # noqa: BLE001 - one bad picture must not end the video
                 self._on_failure(problem)
@@ -198,12 +223,15 @@ class Worker:
         self._finish_times.append(time.monotonic())
         span = self._finish_times[-1] - self._finish_times[0]
         fps = (len(self._finish_times) - 1) / span if span > 0 else 0.0
+        with self._lock:
+            if not self.listening:  # stopped while the model was busy with this picture
+                return
+            self._pictures_done += 1
+            self._looked_at = picture
+            self._snapshot = replace(result, fps=fps, notice=self._notice)
         self.history.add(datetime.now(), result.counts)
         if self.recorder is not None:
             self.recorder.add(now, result.best_scores)
-        with self._lock:
-            self._pictures_done += 1
-            self._snapshot = replace(result, fps=fps, notice=self._notice)
 
     def _on_failure(self, problem: Exception) -> None:
         self._failures += 1
@@ -216,4 +244,4 @@ class Worker:
             self._failures = 0
             return
         with self._lock:
-            self._snapshot = replace(self._snapshot, error=str(problem))
+            self._snapshot = replace(self._snapshot, error=str(problem), seen=None)

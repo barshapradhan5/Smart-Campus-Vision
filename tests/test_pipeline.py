@@ -102,6 +102,49 @@ def test_people_and_left_behind_items_are_reported():
     assert [item.label for item in alone.left_behind] == ["bottle"]
 
 
+def test_everyone_is_reported_for_blurring_even_below_the_slider_or_outside_the_region():
+    left_third = Region(((0.1, 0.1), (0.4, 0.1), (0.4, 0.7), (0.1, 0.7)))
+    inside, beside = ("person", 200, 100, 100, 300), ("person", 530, 100, 60, 300)
+    player = Player(Options(region=left_third, min_score=0.5), scores={"person": 0.3})
+    snapshot = player.play(scene(inside, beside), 1)
+    assert snapshot.counts == {}
+    assert len(snapshot.person_boxes) == 2
+    assert snapshot.seen == left_third.crop_box(1280, 720)
+
+
+def test_worker_gives_a_result_together_with_the_picture_it_belongs_to():
+    worker = Worker(ColourDetector(), fps=FPS)
+    for x in range(100, 1100, 50):
+        worker.submit(scene(("person", x, 100, 100, 300)))
+        time.sleep(0.02)
+        picture, snapshot = worker.last_result
+        if picture is not None:
+            left = int(np.nonzero(picture.any(axis=(0, 2)))[0][0])
+            assert snapshot.person_boxes[0][0] == pytest.approx(left, abs=2)
+    worker.stop()
+    assert picture is not None
+
+
+def test_after_stop_late_pictures_are_ignored_and_none_is_kept():
+    worker = Worker(ColourDetector(), fps=FPS)
+    for _ in range(10):
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.02)
+    assert worker.snapshot.counts == {"bottle": 1}
+    worker.reset(listening=False)
+    for _ in range(5):  # the camera needs a moment to switch off
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.02)
+    assert worker.last_picture is None and worker.last_result[0] is None
+    assert worker.snapshot.counts == {}
+    worker.reset(listening=True)
+    for _ in range(10):
+        worker.submit(scene(BOTTLE_B))
+        time.sleep(0.02)
+    assert worker.snapshot.counts == {"bottle": 1}
+    worker.stop()
+
+
 def test_worker_skips_old_pictures_so_delay_never_builds_up():
     class Slow(ColourDetector):
         def detect(self, picture, min_score=0.1):
@@ -150,6 +193,7 @@ def test_worker_reports_an_error_that_keeps_happening():
     snapshot = worker.snapshot
     worker.stop()
     assert "graphics driver lost" in snapshot.error
+    assert snapshot.seen is None  # with a broken model, "Blur heads" must hide the whole picture
 
 
 def test_worker_stops_its_background_thread():

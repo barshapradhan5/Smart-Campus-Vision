@@ -129,11 +129,16 @@ def test_stop_then_start_again_works(page):
     assert no_errors(page)
 
 
-# Runs inside the camera box, which sends such a report by itself when it appears or changes.
-REPORT_AT_THE_NEXT_CLICK = """playing => parent.document.addEventListener("click", () => {
+# Runs inside the camera box, which sends such a report by itself when it appears or changes. "capture" lets us
+# notice the click first; some controls do not pass it on.
+REPORT_AFTER_THE_NEXT_CLICK = """([playing, milliseconds]) => parent.document.addEventListener("click", () => {
     const value = {playing, sdpOffer: "", iceCandidates: {}};
-    parent.postMessage({isStreamlitMessage: true, type: "streamlit:setComponentValue", dataType: "json", value}, "*");
-}, {once: true})"""
+    const report = {isStreamlitMessage: true, type: "streamlit:setComponentValue", dataType: "json", value};
+    setTimeout(() => {
+        parent.reportsSent = (parent.reportsSent || 0) + 1;
+        parent.postMessage(report, "*");
+    }, milliseconds);
+}, {once: true, capture: true})"""
 
 
 def test_a_press_is_not_lost_when_the_camera_box_reports_at_the_same_moment(page):
@@ -141,11 +146,13 @@ def test_a_press_is_not_lost_when_the_camera_box_reports_at_the_same_moment(page
         press(page, "Stop")
         control(page, "Start").wait_for(timeout=10_000)
     camera_box = next(frame for frame in page.frames if "streamlit_webrtc" in frame.url)
-    for name, next_name in [("Start", "Stop"), ("Stop", "Start")] * 3:
+    for milliseconds in (0, 10, 20, 30, 50, 80):
+        name, next_name = ("Stop", "Start") if control(page, "Stop").count() else ("Start", "Stop")
         time.sleep(1.5)
-        camera_box.evaluate(REPORT_AT_THE_NEXT_CLICK, name == "Stop")
+        camera_box.evaluate(REPORT_AFTER_THE_NEXT_CLICK, [name == "Stop", milliseconds])
         press(page, name)
         control(page, next_name).wait_for(timeout=3_000)
+    assert page.evaluate("window.reportsSent") == 6
     assert no_errors(page)
 
 
@@ -163,6 +170,32 @@ def test_photo_page_finds_people(page):
     page.locator('input[type="file"]').first.set_input_files(str(PHOTO))
     panel = page.get_by_role("tabpanel", name="Photo")
     assert wait_until(lambda: re.search(r"person\s*[34]", panel.inner_text()) is not None)
+    assert no_errors(page)
+
+
+def test_video_page_counts_people(page, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    writer = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 8, (480, 640))
+    for _ in range(16):
+        writer.write(cv2.resize(cv2.imread(str(PHOTO)), (480, 640)))
+    writer.release()
+    page.get_by_role("tab", name="Video file").click()
+    panel = page.get_by_role("tabpanel", name="Video file")
+    panel.locator('input[type="file"]').set_input_files(str(clip))
+    panel.get_by_role("button", name="Analyse video").click()
+    assert wait_until(lambda: re.search(r"Most seen at one moment\s*person\s*[34]", panel.inner_text()) is not None)
+    assert no_errors(page)
+
+
+def test_region_page_takes_a_picture_to_draw_on(page):
+    if control(page, "Start").count():
+        press(page, "Start")
+    page.get_by_role("tab", name="Live").click()
+    assert wait_until(lambda: count_of(page, "person") >= 3)
+    page.get_by_role("tab", name="Region").click()
+    panel = page.get_by_role("tabpanel", name="Region")
+    panel.get_by_role("button", name="Take a picture").click()
+    panel.locator("iframe").wait_for(timeout=10_000)
     assert no_errors(page)
 
 

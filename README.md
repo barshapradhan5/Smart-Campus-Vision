@@ -74,8 +74,10 @@ simulated webcam.
 ## Using it responsibly
 
 - Tell people before you switch the camera on.
-- It counts people and never works out who they are. Heads can be blurred.
-- No picture or video is saved. The CSV holds numbers only.
+- It counts people and never works out who they are.
+- **Blur heads** hides the head of everyone the model may have seen, and every part of the picture it has not looked
+  at. Somebody the model misses completely stays visible, so do not rely on it where blurring is a legal duty.
+- No picture or video is kept. An uploaded clip is deleted once it has been counted. The CSV holds numbers only.
 - Alerts ask a person to check. Do not use them alone for decisions about people or safety.
 
 ## Licence and sources

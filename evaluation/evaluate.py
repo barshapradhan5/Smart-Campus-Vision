@@ -34,7 +34,8 @@ def download(names: list[str], folder: Path, part: str) -> None:
 
     def one(name: str) -> None:
         if not (folder / f"{name}.jpg").exists():
-            urllib.request.urlretrieve(f"http://images.cocodataset.org/{part}/{name}.jpg", folder / f"{name}.jpg")
+            address = f"https://s3.amazonaws.com/images.cocodataset.org/{part}/{name}.jpg"
+            urllib.request.urlretrieve(address, folder / f"{name}.jpg")
 
     with ThreadPoolExecutor(24) as pool:
         list(pool.map(one, names))
