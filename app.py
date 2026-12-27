@@ -21,19 +21,22 @@ from streamlit_image_coordinates import streamlit_image_coordinates
 from streamlit_webrtc import WebRtcMode, webrtc_streamer
 
 from vision.counting import SeenObject, count_by_label
-from vision.detectors import MODELS_DIR, available_models, open_detector
+from vision.detectors import MODELS_DIR, available_models, one_name_per_object, open_detector
 from vision.drawing import draw, hide_heads
 from vision.history import ExperimentRecorder
 from vision.machine import best_for_this_computer
 from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker
 from vision.regions import Region
 from vision.settings import load_settings
-from vision.video import open_upload
+from vision.video import allow_sharp_video, open_upload
 
 SETTINGS = load_settings()
+if SETTINGS.video_kilobits:
+    allow_sharp_video(SETTINGS.video_kilobits)
 MODELS = available_models()
 IN_CLOUD = SETTINGS.device == "CPU" and os.environ.get("SCV_PROFILE") == "cloud"
 HAS_RELAY = bool(os.environ.get("CLOUDFLARE_TURN_KEY_ID"))
+DEFAULT_NAME = "Automatic" if SETTINGS.model == "auto" else "Default"
 # Chart colours in a fixed order that people with colour blindness can also tell apart.
 CHART_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 # The guide's experiment table (section 6).
@@ -88,7 +91,7 @@ def get_detector(key: str):
 def automatic_choice() -> tuple[str, float]:
     """The model this computer should use, and the speed we expect from it."""
     if SETTINGS.model != "auto":
-        return SETTINGS.model, 10.0
+        return SETTINGS.model, 10.0 if SETTINGS.device == "CPU" else 25.0
     if "choice" not in st.session_state:
         with st.status("Checking how fast this computer is (first start only)...") as status:
             choice, _ = best_for_this_computer(status.write, again=st.session_state.pop("test_again", False))
@@ -147,10 +150,11 @@ with st.sidebar:
     model_choice = st.selectbox(
         "Model",
         keys,
-        format_func=lambda k: f"Automatic: {MODELS[auto_key].title}" if k == "auto" else MODELS[k].title,
-        help="Automatic picks the most accurate model that keeps up on this computer.",
+        format_func=lambda k: f"{DEFAULT_NAME}: {MODELS[auto_key].title}" if k == "auto" else MODELS[k].title,
+        help="Models differ from object to object. If a name is wrong, try another one.",
     )
     model_key = auto_key if model_choice == "auto" else model_choice
+    photo_key = SETTINGS.photo_model if model_choice == "auto" and SETTINGS.photo_model in MODELS else model_key
     worker = get_worker(model_key, auto_fps)
     if playing != st.session_state.get("was_playing", False):  # just switched on or off: start counting afresh
         worker.reset(listening=playing)
@@ -269,7 +273,7 @@ def tiles_html(now: Snapshot) -> str:
 
 def find_in_photo(picture: np.ndarray, detector) -> tuple[np.ndarray, dict[str, int]]:
     height, width = picture.shape[:2]
-    found = detector.detect(picture)
+    found = one_name_per_object(detector.detect(picture))
     everything = [
         SeenObject(i, detector.label(c), tuple(map(float, box)), float(score), hidden=False)
         for i, (box, c, score) in enumerate(zip(found.xyxy, found.class_id, found.confidence) if len(found) else ())
@@ -301,7 +305,7 @@ if photo.open:
             image = ImageOps.exif_transpose(Image.open(upload)).convert("RGB")  # phones store photos sideways
             image.thumbnail((1920, 1920))
             show_result(
-                *find_in_photo(np.array(image)[:, :, ::-1].copy(), get_detector("rfdetr_s" if careful else model_key))
+                *find_in_photo(np.array(image)[:, :, ::-1].copy(), get_detector("rfdetr_s" if careful else photo_key))
             )
 
 if video.open:

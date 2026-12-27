@@ -1,4 +1,4 @@
-"""Reads an uploaded video without leaving a copy on the disk."""
+"""Video on its way in and out: the quality of the live picture, and uploaded clips."""
 
 from __future__ import annotations
 
@@ -8,6 +8,21 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
+from aiortc.codecs import CODECS, vpx
+
+
+def allow_sharp_video(kilobits: int) -> None:
+    """Let the browser and the app send each other sharp pictures from the first second.
+
+    A video call starts with very little data, in case the network is slow. With both ends on one laptop that
+    is needless: the browser shrank the camera picture to 640 x 360, and both directions looked blocky.
+    """
+    vpx.DEFAULT_BITRATE = vpx.MAX_BITRATE = kilobits * 1000  # from the app to the browser
+    for codec in CODECS["video"]:
+        if codec.mimeType == "video/VP8":  # from the browser to the app; Chrome and Edge follow these three
+            codec.parameters["x-google-start-bitrate"] = kilobits
+            codec.parameters["x-google-min-bitrate"] = kilobits // 2
+            codec.parameters["x-google-max-bitrate"] = kilobits * 2
 
 
 @contextmanager

@@ -20,8 +20,9 @@ Intel i7-1355U with Iris Xe graphics, plugged in, 1280 x 720 picture, from readi
 | YOLO11n the guide's way (PyTorch) | CPU | 61 ms |
 | YOLO26m, full precision | CPU | 318 ms |
 
-With camera, tracking and dashboard all running, YOLO26m (8-bit) detects 30 pictures per second here, as fast
-as the camera delivers them.
+With camera, tracking and dashboard all running, YOLO26m (8-bit) detects 27 to 30 pictures per second here, with a
+camera picture of 960 x 540 at 30 per second. Windows can slow down programs whose window is minimised or covered.
+With that power-saving mode forced on, a picture took 48 ms instead of 23 ms.
 
 ## Accuracy
 
@@ -55,3 +56,13 @@ average. "Overlapped" means at least half of the object's box lies under another
 - **Start is a switch that looks like a button:** of 12 presses made at the moment the page opened, one was lost. A
   button press is one single message, and Streamlit drops it when the camera box reports something at the same
   moment. A switch keeps its position in the browser, which sends it along every time. Afterwards 0 of 36 were lost.
+- **Sharp video on the laptop:** the browser expected a slow network, shrank the camera picture to 640 x 360 and
+  compressed it hard, in both directions. With both ends on one laptop that is needless. The app now asks for enough
+  data and gets 960 x 540 at compression level 7 instead of 26 to 46 (lower is better, the scale ends at 127).
+- **An average is not every object:** YOLO26m finds more than YOLO26s in the 300 photos above. One steel bottle in a
+  dim room was the opposite. In 80 variations of two webcam pictures (zoom, position, light, noise), YOLO26s named it
+  correctly in 95%, YOLO26m in 5% and YOLO11n in 1%. So test the objects you will show: take one photo on the
+  **Photo** page, then switch the model in the left panel. The same photo is analysed again. Because of this result
+  YOLO26s became the default; it also raised fewer false alarms on the 300 photos (105 against 141 at slider 0.50).
+- **One object, one name:** a dog on a phone screen was counted as one dog and one cat, because the model boxed it
+  twice. Boxes that cover the same place are now merged, and the surer name wins.

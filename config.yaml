@@ -1,23 +1,27 @@
 # Every adjustable number in one place. "laptop" is used on your computer, "cloud" on Streamlit Cloud.
 
 laptop:
-  model: auto            # auto = time the models on this computer and pick the best one that keeps up
+  model: yolo26s         # named our test objects best; "auto" times the models and takes the most accurate that keeps up
+  photo_model: null      # null = the same model as for live video
   device: GPU            # Intel graphics; the app falls back to the CPU by itself
   threads: null
-  camera_width: 1280
-  camera_height: 720
+  camera_width: 960      # sharp enough for the eye and wider than the model needs; 1280 x 720 costs more heat
+  camera_height: 540
   camera_fps: 30
+  video_kilobits: 3000   # per second, between browser and app; sharp, because nothing leaves the laptop
   slider: 0.50           # confidence slider start value, as in the guide
   capacity: 30           # people the room is meant for
   wait_seconds: 10       # left-behind alert; use about 120 in real rooms
 
 cloud:
   model: yolo26n
+  photo_model: yolo26s   # a photo is not in a hurry, so the stronger model has time for it
   device: CPU            # the free server has no graphics chip
   threads: 2
   camera_width: 640
   camera_height: 360
   camera_fps: 15
+  video_kilobits: null   # online the browser finds out by itself what the network can carry
   slider: 0.50
   capacity: 30
   wait_seconds: 10

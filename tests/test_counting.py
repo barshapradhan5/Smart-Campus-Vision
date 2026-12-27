@@ -94,6 +94,15 @@ def test_name_does_not_flicker_when_the_model_briefly_changes_its_mind():
     assert labels(result) == ["cup"]
 
 
+def test_the_score_belongs_to_the_name_that_is_shown():
+    """The model wavers between two names. Being 83% sure of "vase" says nothing about "bottle"."""
+    counter = StableCounter()
+    now, _ = run(counter, 0, 1.5, [bottle(score=0.45)], min_score=0.25)
+    now, result = run(counter, now, 0.2, [bottle(label="vase", score=0.83)], min_score=0.25)
+    assert [(o.label, o.score) for o in result] == [("bottle", 0.45)]
+    assert counter.update(now, [bottle(score=0.45)], 0.5) == []  # so the slider at 0.50 hides it
+
+
 def test_hidden_objects_are_held_longer_than_objects_taken_from_the_open():
     in_the_open = hold_seconds(BOTTLE, [FAR_AWAY])
     behind_laptop = hold_seconds(BOTTLE, [LAPTOP_IN_FRONT])

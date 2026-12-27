@@ -3,6 +3,8 @@
 A live dashboard that finds and counts everyday objects on a webcam, shows how full a room is, and warns
 when something is left behind. Built for the NVIDIA AI Vision Challenge student project.
 
+![The dashboard finds a steel bottle on a live webcam](docs/dashboard.png)
+
 ## Start it (Windows)
 
 1. Install [Python 3.11](https://www.python.org/downloads/release/python-3119/) and tick **Add python.exe to PATH**.
@@ -35,8 +37,9 @@ streamlit run app.py
 webcam -> newest picture -> crop to region -> model -> track -> steady counts -> dashboard
 ```
 
-- **It picks its own model.** On the first start it times each model on your computer and keeps the most
-  accurate one that can follow live video.
+- **The model can be changed at any time.** YOLO26s is the default. With `model: auto` in `config.yaml` the app
+  times each model on your computer and keeps the most accurate one that can follow live video.
+- **One thing, one name.** If the model hesitates between "dog" and "cat", the object is counted once.
 - **It uses Intel graphics.** No NVIDIA card is needed. OpenVINO runs the model on the graphics chip built
   into most Intel laptops, and falls back to the CPU.
 - **Counts stay steady.** An object that is briefly hidden keeps its number and its count.
@@ -49,8 +52,8 @@ Measured on an Intel i7-1355U laptop. Details and how to repeat it: [docs/BENCHM
 | Model | Objects found | Overlapped objects found | Time per picture |
 |---|---|---|---|
 | YOLO11n (the guide's model) | 40.8% | 26.0% | 13 ms |
-| YOLO26s | 49.1% | 33.7% | 16 ms |
-| **YOLO26m** (chosen on this laptop) | 53.1% | 40.4% | 22 ms |
+| **YOLO26s** (default) | 49.1% | 33.7% | 16 ms |
+| YOLO26m | 53.1% | 40.4% | 22 ms |
 | RF-DETR Small (for photos) | 57.5% | 46.8% | 75 ms |
 
 ## An 81st object

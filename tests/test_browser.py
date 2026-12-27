@@ -16,6 +16,8 @@ from pathlib import Path
 import cv2
 import pytest
 
+from vision.settings import load_settings
+
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -116,6 +118,13 @@ def test_live_video_finds_and_counts_people(page):
     press(page, "Start")
     assert wait_until(lambda: count_of(page, "person") >= 3 and count_of(page, "bus") >= 1)
     assert no_errors(page)
+
+
+def test_the_app_receives_the_camera_picture_in_full_size(page):
+    """The browser shrinks and blurs the picture when it believes that the network is slow."""
+    camera_box = next(frame for frame in page.frames if "streamlit_webrtc" in frame.url)
+    width = "Math.max(0, ...[...document.querySelectorAll('video')].map(video => video.videoWidth))"
+    assert wait_until(lambda: camera_box.evaluate(width) == load_settings().camera_width, seconds=5)
 
 
 def test_stop_then_start_again_works(page):

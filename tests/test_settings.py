@@ -2,11 +2,15 @@
 
 import pytest
 
+from vision.detectors import MODELS_DIR
 from vision.settings import load_settings
 
 
-def test_laptop_settings_let_the_app_choose_the_model():
-    assert load_settings("laptop").model == "auto"
+@pytest.mark.parametrize("profile", ["laptop", "cloud"])
+def test_the_chosen_models_are_part_of_the_project(profile):
+    settings = load_settings(profile)
+    for model in (settings.model, settings.photo_model):
+        assert model in (None, "auto") or (MODELS_DIR / model / "model.xml").exists()
 
 
 def test_cloud_settings_use_a_small_model_and_few_threads():

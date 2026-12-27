@@ -5,8 +5,10 @@ import time
 
 import numpy as np
 import pytest
+import supervision as sv
 from fake_scene import ColourDetector, scene
 
+from vision.detectors import COCO80
 from vision.pipeline import Options, Pipeline, Worker
 from vision.regions import Region
 
@@ -83,6 +85,35 @@ def test_bottle_hidden_behind_a_laptop_keeps_its_number_and_count():
     assert during.counts["bottle"] == 1
     after = player.play(partly_covered, 0.5)
     assert [o.id for o in after.objects if o.label == "bottle"] == [bottle.id]
+
+
+class Doubtful(ColourDetector):
+    """Reports fixed boxes, like a model that is not sure what it sees."""
+
+    def __init__(self, *found):
+        super().__init__()
+        self.found = found
+
+    def detect(self, picture, min_score=0.1):
+        names, scores, boxes = zip(*self.found)
+        return sv.Detections(
+            xyxy=np.array(boxes, np.float32),
+            confidence=np.array(scores, np.float32),
+            class_id=np.array([COCO80.index(name) for name in names]),
+        )
+
+
+def test_one_animal_seen_as_dog_and_cat_is_counted_once_under_the_surer_name():
+    player = Player()
+    player.pipeline = Pipeline(Doubtful(("dog", 0.55, (300, 200, 500, 400)), ("cat", 0.73, (304, 203, 498, 402))), FPS)
+    assert player.play(scene(), 1).counts == {"cat": 1}
+
+
+def test_different_things_that_only_overlap_are_both_counted():
+    player = Player()
+    phone, dog = ("cell phone", 0.93, (300, 100, 440, 400)), ("dog", 0.7, (315, 210, 430, 330))
+    player.pipeline = Pipeline(Doubtful(phone, dog), FPS)
+    assert player.play(scene(), 1).counts == {"cell phone": 1, "dog": 1}
 
 
 def test_only_objects_inside_the_region_count_and_the_model_sees_a_crop():

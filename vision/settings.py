@@ -14,11 +14,13 @@ CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 @dataclass(frozen=True)
 class Settings:
     model: str
+    photo_model: str | None
     device: str
     threads: int | None
     camera_width: int
     camera_height: int
     camera_fps: int
+    video_kilobits: int | None
     slider: float
     capacity: int
     wait_seconds: float

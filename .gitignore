@@ -9,6 +9,7 @@ __pycache__/
 .streamlit/secrets.toml
 *.env
 camera_test.jpg
+docs/dasboard/
 data/
 
 # Large or machine-specific files

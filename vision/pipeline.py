@@ -19,7 +19,7 @@ import numpy as np
 from trackers import ByteTrackTracker
 
 from vision.counting import Box, SeenObject, StableCounter, Track, count_by_label
-from vision.detectors import SCORE_FLOOR
+from vision.detectors import SCORE_FLOOR, one_name_per_object
 from vision.events import LeftBehind, LeftBehindMonitor, ObjectAlert
 from vision.history import ExperimentRecorder, History
 from vision.regions import Region
@@ -100,7 +100,7 @@ class Pipeline:
             if self.detector.label(class_id) == "person"
         )
         if len(found):
-            found = found[options.region.contains(found.xyxy, width, height)]
+            found = one_name_per_object(found[options.region.contains(found.xyxy, width, height)])
 
         best_scores: dict[str, float] = {}
         for class_id, score in zip(found.class_id if len(found) else [], found.confidence if len(found) else []):

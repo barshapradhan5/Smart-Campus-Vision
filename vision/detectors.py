@@ -179,6 +179,13 @@ class Detector:
         return self.labels[int(class_id)]
 
 
+def one_name_per_object(found: sv.Detections) -> sv.Detections:
+    """A doubtful model may box one thing twice, for example as "dog" and as "cat". Keep only the surer box."""
+    if not len(found):
+        return found
+    return found.with_nms(0.6).with_nms(0.7, class_agnostic=True)
+
+
 def open_detector(key: str, device: str = "GPU", threads: int | None = None) -> Detector:
     """Open a model on Intel graphics if possible, otherwise on the CPU. Check `.device` for the result."""
     blank = np.zeros((720, 1280, 3), np.uint8)

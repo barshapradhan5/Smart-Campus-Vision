@@ -101,7 +101,9 @@ class _Memory:
 
     @property
     def score(self) -> float:
-        return max(score for _, _, score in self.sightings)
+        """The best recent score for the name we show. The score of another name would say nothing about this one."""
+        shown = self.label
+        return max(score for _, label, score in self.sightings if label == shown)
 
 
 class StableCounter:

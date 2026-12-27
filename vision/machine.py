@@ -115,4 +115,4 @@ if __name__ == "__main__":
     choice, table = best_for_this_computer(lambda text: print(text, flush=True), again=True)
     for row in sorted(table, key=lambda r: -r.found):
         print(f"  {row.model:12} on {row.device}  about {row.fps:5.1f} frames per second when live")
-    print(f"Chosen: {choice.model} on {choice.device}")
+    print(f"Best match: {choice.model} on {choice.device}. The app uses it if config.yaml says  model: auto")
