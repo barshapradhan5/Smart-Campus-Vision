@@ -1,9 +1,19 @@
 """Turning raw model output into boxes on the original picture."""
 
+import json
+
 import numpy as np
 import supervision as sv
 
-from vision.detectors import COCO80, above_own_limit, decode_rfdetr, decode_yolo, input_shape_for, letterbox
+from vision.detectors import (
+    COCO80,
+    ModelInfo,
+    above_own_limit,
+    decode_rfdetr,
+    decode_yolo,
+    input_shape_for,
+    letterbox,
+)
 
 BOTTLE, CUP = COCO80.index("bottle"), COCO80.index("cup")
 
@@ -22,6 +32,12 @@ def test_an_object_with_a_limit_of_its_own_must_be_surer_than_the_others():
     found = sv.Detections(xyxy=boxes, confidence=np.array([0.6, 0.8, 0.6]), class_id=np.array([1, 1, 0]))
     kept = above_own_limit(found, ("bottle", "id card"), {"id card": 0.7})
     assert kept.class_id.tolist() == [1, 0] and kept.confidence.tolist() == [0.8, 0.6]
+
+
+def test_a_model_file_from_a_newer_version_does_not_stop_the_app(tmp_path):
+    info = dict(title="Newer", family="yolo", labels=["bottle"], found=50.0, something_new=1)
+    (tmp_path / "info.json").write_text(json.dumps(info), encoding="utf-8")
+    assert ModelInfo.load(tmp_path).title == "Newer"
 
 
 def test_letterbox_fills_the_model_input_without_stretching():

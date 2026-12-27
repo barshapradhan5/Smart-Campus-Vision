@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from functools import lru_cache
 from pathlib import Path
 
@@ -53,7 +53,8 @@ class ModelInfo:
     @classmethod
     def load(cls, folder: Path) -> ModelInfo:
         data = json.loads((folder / "info.json").read_text(encoding="utf-8"))
-        return cls(key=folder.name, **{**data, "labels": tuple(data["labels"])})
+        known = {f.name for f in fields(cls)}  # a file from a newer version may hold more; that must not stop the app
+        return cls(key=folder.name, **{k: v for k, v in data.items() if k in known} | {"labels": tuple(data["labels"])})
 
 
 def available_models(models_dir: Path = MODELS_DIR) -> dict[str, ModelInfo]:
