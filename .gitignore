@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Private or personal
+.streamlit/secrets.toml
+*.env
+camera_test.jpg
+data/
+
+# Large or machine-specific files
+runs/
+datasets/
+cache/
+*.pt
+*.pth
+*.onnx
+*.zip
+kernel.errors.txt
+
+# The accurate model is large; make it with: python evaluation/export_models.py rfdetr_s
+models/rfdetr_s/

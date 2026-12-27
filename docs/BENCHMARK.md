@@ -1,0 +1,57 @@
+# Benchmark
+
+Repeat these on your own computer and quote your own numbers.
+
+## Speed
+
+```
+python -m vision.machine
+```
+
+Intel i7-1355U with Iris Xe graphics, plugged in, 1280 x 720 picture, from reading the picture to finished boxes:
+
+| Model | Device | Time per picture |
+|---|---|---|
+| YOLO11n | Intel graphics | 13 ms |
+| YOLO26s, 8-bit | Intel graphics | 16 ms |
+| YOLO26m, 8-bit | Intel graphics | 22 ms |
+| YOLO26m, full precision | Intel graphics | 32 ms |
+| RF-DETR Small | Intel graphics | 75 ms |
+| YOLO11n the guide's way (PyTorch) | CPU | 61 ms |
+| YOLO26m, full precision | CPU | 318 ms |
+
+With camera, tracking and dashboard all running, YOLO26m (8-bit) detects 30 pictures per second here, as fast
+as the camera delivers them.
+
+## Accuracy
+
+```
+python evaluation/evaluate.py
+```
+
+300 public photos of desks and classrooms (COCO validation set, not used to train any of these models),
+3,150 objects of the 26 types in the student guide. Every model may raise one false alarm per photo on
+average. "Overlapped" means at least half of the object's box lies under another object's box.
+
+| Model | Found | Overlapped | Small | Slider at that point |
+|---|---|---|---|---|
+| YOLO11n | 40.8% | 26.0% | 10.8% | 0.37 |
+| YOLO26n, 8-bit | 41.3% | 25.2% | 11.0% | 0.33 |
+| YOLO26s, 8-bit | 49.1% | 33.7% | 17.5% | 0.40 |
+| YOLO26m, 8-bit | 53.1% | 40.4% | 23.1% | 0.44 |
+| YOLO26m, full precision | 53.8% | 40.7% | 23.2% | 0.44 |
+| RF-DETR Small | 57.5% | 46.8% | 25.7% | 0.46 |
+
+8-bit storage costs YOLO26m 0.7 points and makes it 31% faster, so the app uses it.
+
+## Decisions these numbers led to
+
+- **Not YOLO11n:** it misses about 6 in 10 objects in these photos.
+- **Not two models at once:** merging YOLO26m with RF-DETR Small found 54.3%, less than RF-DETR Small alone.
+- **Region crops get a 25% margin:** a tight crop cut objects at the edge and raised more false alarms.
+- **No timed page refresh:** Streamlit's built-in timer (`st.fragment` with `run_every`) cut detection from 30 to
+  about 10 pictures per second, because redrawing the page and running the model share one graphics chip. The
+  dashboard now sends only the numbers that changed.
+- **Start is a switch that looks like a button:** of 12 presses made at the moment the page opened, one was lost. A
+  button press is one single message, and Streamlit drops it when the camera box reports something at the same
+  moment. A switch keeps its position in the browser, which sends it along every time. Afterwards 0 of 36 were lost.

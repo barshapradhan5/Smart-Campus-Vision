@@ -1,0 +1,186 @@
+"""The guide's six app tests (student guide, section 5), plus hiding, regions and failures."""
+
+import threading
+import time
+
+import numpy as np
+import pytest
+from fake_scene import ColourDetector, scene
+
+from vision.pipeline import Options, Pipeline, Worker
+from vision.regions import Region
+
+FPS = 10
+BOTTLE_A = ("bottle", 300, 200, 60, 160)
+BOTTLE_B = ("bottle", 800, 200, 60, 160)
+LAPTOP = ("laptop", 250, 150, 300, 260)
+
+
+class Player:
+    """Feeds pictures to a pipeline at a steady pace, like a camera."""
+
+    def __init__(self, options=None, scores=None):
+        self.detector = ColourDetector(scores)
+        self.pipeline = Pipeline(self.detector, fps=FPS)
+        self.options, self.now = options or Options(), 0.0
+
+    def play(self, picture, seconds):
+        for _ in range(round(seconds * FPS)):
+            snapshot = self.pipeline.process(picture, self.now, self.options)
+            self.now += 1 / FPS
+        return snapshot
+
+
+def test_guide_1_showing_one_bottle_counts_one():
+    snapshot = Player().play(scene(BOTTLE_A), 1)
+    assert snapshot.counts == {"bottle": 1}
+    assert snapshot.objects[0].box == pytest.approx((300, 200, 360, 360), abs=2)
+
+
+def test_guide_2_the_box_follows_a_moving_bottle():
+    player = Player()
+    first = player.play(scene(BOTTLE_A), 1).objects[0]
+    for x in range(300, 420, 12):
+        moved = player.play(scene(("bottle", x, 200, 60, 160)), 1 / FPS)
+    assert moved.objects[0].id == first.id
+    assert moved.objects[0].box[0] == pytest.approx(408, abs=3)
+
+
+def test_guide_3_a_second_bottle_changes_the_count_from_one_to_two():
+    player = Player()
+    assert player.play(scene(BOTTLE_A), 1).counts == {"bottle": 1}
+    assert player.play(scene(BOTTLE_A, BOTTLE_B), 1).counts == {"bottle": 2}
+
+
+def test_guide_4_removing_both_bottles_clears_the_count():
+    player = Player()
+    player.play(scene(BOTTLE_A, BOTTLE_B), 1)
+    assert player.play(scene(), 1.5).counts == {}
+
+
+def test_guide_5_raising_the_slider_removes_weaker_detections():
+    player = Player(scores={"bottle": 0.6, "laptop": 0.9})
+    picture = scene(("laptop", 700, 100, 300, 200), BOTTLE_A)
+    assert player.play(picture, 1).counts == {"laptop": 1, "bottle": 1}
+    player.options = Options(min_score=0.75)
+    assert player.play(picture, 0.1).counts == {"laptop": 1}
+
+
+def test_guide_6_stop_then_start_again_begins_clean():
+    player = Player()
+    player.play(scene(BOTTLE_A), 1)
+    player.pipeline.reset()
+    assert player.play(scene(), 0.1).counts == {}
+    assert player.play(scene(BOTTLE_B), 1).counts == {"bottle": 1}
+
+
+def test_bottle_hidden_behind_a_laptop_keeps_its_number_and_count():
+    player = Player()
+    partly_covered = scene(BOTTLE_A, ("laptop", 330, 180, 300, 260))
+    before = player.play(partly_covered, 1)
+    bottle = next(o for o in before.objects if o.label == "bottle")
+    during = player.play(scene(BOTTLE_A, LAPTOP), 1)  # the laptop now covers all of it
+    assert during.counts["bottle"] == 1
+    after = player.play(partly_covered, 0.5)
+    assert [o.id for o in after.objects if o.label == "bottle"] == [bottle.id]
+
+
+def test_only_objects_inside_the_region_count_and_the_model_sees_a_crop():
+    left_third = Region(((0.1, 0.1), (0.4, 0.1), (0.4, 0.7), (0.1, 0.7)))
+    player = Player(Options(region=left_third))
+    snapshot = player.play(scene(BOTTLE_A, BOTTLE_B), 1)
+    assert snapshot.counts == {"bottle": 1}
+    assert snapshot.objects[0].box == pytest.approx((300, 200, 360, 360), abs=2)  # full-picture position
+    assert player.detector.sizes_seen[-1][0] < 1280
+
+
+def test_people_and_left_behind_items_are_reported():
+    player = Player(Options(wait_seconds=2))
+    with_owner = player.play(scene(BOTTLE_A, ("person", 380, 50, 200, 600)), 3)
+    assert with_owner.people == 1 and with_owner.left_behind == ()
+    alone = player.play(scene(BOTTLE_A), 4)
+    assert [item.label for item in alone.left_behind] == ["bottle"]
+
+
+def test_worker_skips_old_pictures_so_delay_never_builds_up():
+    class Slow(ColourDetector):
+        def detect(self, picture, min_score=0.1):
+            time.sleep(0.05)
+            return super().detect(picture, min_score)
+
+    worker = Worker(Slow(), fps=FPS)
+    for _ in range(60):
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.005)
+    time.sleep(0.15)
+    snapshot = worker.snapshot
+    worker.stop()
+    assert snapshot.pictures_in == 60
+    assert snapshot.pictures_done < 20
+
+
+def test_worker_survives_one_bad_picture():
+    class Hiccup(ColourDetector):
+        calls = 0
+
+        def detect(self, picture, min_score=0.1):
+            self.calls += 1
+            if self.calls == 2:
+                raise RuntimeError("driver hiccup")
+            return super().detect(picture, min_score)
+
+    worker = Worker(Hiccup(), fps=FPS)
+    for _ in range(12):
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.03)
+    snapshot = worker.snapshot
+    worker.stop()
+    assert snapshot.counts == {"bottle": 1} and snapshot.error is None
+
+
+def test_worker_reports_an_error_that_keeps_happening():
+    class Broken(ColourDetector):
+        def detect(self, picture, min_score=0.1):
+            raise RuntimeError("graphics driver lost")
+
+    worker = Worker(Broken(), fps=FPS)
+    for _ in range(12):
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.02)
+    snapshot = worker.snapshot
+    worker.stop()
+    assert "graphics driver lost" in snapshot.error
+
+
+def test_worker_stops_its_background_thread():
+    before = threading.active_count()
+    worker = Worker(ColourDetector(), fps=FPS)
+    worker.submit(scene())
+    worker.stop()
+    time.sleep(0.2)
+    assert threading.active_count() == before
+
+
+def test_worker_keeps_a_history_without_pictures():
+    worker = Worker(ColourDetector(), fps=FPS)
+    for _ in range(10):
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.02)
+    worker.stop()
+    table = worker.history.table()
+    assert len(table) >= 1 and all(np.issubdtype(t, np.integer) for t in table.dtypes)
+
+
+def test_worker_switches_to_the_backup_model_when_the_first_keeps_failing():
+    class Broken(ColourDetector):
+        def detect(self, picture, min_score=0.1):
+            raise RuntimeError("graphics driver lost")
+
+    worker = Worker(Broken(), fps=FPS, make_backup=ColourDetector)
+    for _ in range(25):
+        worker.submit(scene(BOTTLE_A))
+        time.sleep(0.03)
+    snapshot = worker.snapshot
+    worker.stop()
+    assert snapshot.counts == {"bottle": 1} and snapshot.error is None
+    assert "graphics driver lost" in snapshot.notice

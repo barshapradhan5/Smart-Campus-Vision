@@ -1,0 +1,19 @@
+[theme]
+base = "light"
+primaryColor = "#7C3AED"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4EFFE"
+textColor = "#1E1033"
+borderColor = "#CFC3E6"
+
+[runner]
+magicEnabled = false  # never print stray values on the page
+
+[server]
+maxUploadSize = 100
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"  # hides Streamlit's own "Deploy" button

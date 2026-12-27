@@ -1,0 +1,15 @@
+# The guide's three packages (student guide, step 6)
+ultralytics==8.4.255
+streamlit==1.69.0
+opencv-python==5.1.0.95
+
+# What the dashboard adds
+openvino==2026.5.1
+streamlit-webrtc==0.79.1
+aiortc==1.18.0
+av==18.1.1
+supervision==0.34.2
+trackers==2.7.1
+streamlit-image-coordinates==0.4.1
+numpy==2.4.6
+PyYAML>=6.0

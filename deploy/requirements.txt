@@ -1,0 +1,12 @@
+# What the app needs to RUN. No PyTorch, so the free cloud server can start it quickly.
+streamlit==1.69.0
+opencv-python==5.1.0.95
+openvino==2026.5.1
+streamlit-webrtc==0.79.1
+aiortc==1.18.0
+av==18.1.1
+supervision==0.34.2
+trackers==2.7.1
+streamlit-image-coordinates==0.4.1
+numpy==2.4.6
+PyYAML>=6.0

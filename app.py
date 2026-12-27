@@ -1,0 +1,486 @@
+"""Smart Campus Vision: the dashboard.
+
+This file only draws the page. Finding, tracking and counting objects happens in the `vision` folder.
+Start it with:  streamlit run app.py
+"""
+
+from __future__ import annotations
+
+import html
+import os
+import tempfile
+import time
+
+import altair as alt
+import av
+import cv2
+import numpy as np
+import pandas as pd
+import streamlit as st
+from PIL import Image, ImageOps
+from streamlit_image_coordinates import streamlit_image_coordinates
+from streamlit_webrtc import WebRtcMode, webrtc_streamer
+
+from vision.counting import SeenObject, count_by_label
+from vision.detectors import MODELS_DIR, available_models, open_detector
+from vision.drawing import draw
+from vision.history import ExperimentRecorder
+from vision.machine import best_for_this_computer
+from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker
+from vision.regions import Region
+from vision.settings import load_settings
+
+SETTINGS = load_settings()
+MODELS = available_models()
+IN_CLOUD = SETTINGS.device == "CPU" and os.environ.get("SCV_PROFILE") == "cloud"
+HAS_RELAY = bool(os.environ.get("CLOUDFLARE_TURN_KEY_ID"))
+# Chart colours in a fixed order that people with colour blindness can also tell apart.
+CHART_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+# The guide's experiment table (section 6).
+EXPERIMENTS = {
+    "Confidence": ["0.25", "0.50", "0.75"],
+    "Lighting": ["bright room", "lights off"],
+    "Distance": ["0.5 m", "1 m", "3 m"],
+    "Overlap": ["fully visible", "half hidden"],
+    "Angle": ["upright", "upside down", "side on"],
+    "Unknown object": ["pen", "ID card", "whiteboard marker"],
+}
+
+st.set_page_config(page_title="Smart Campus Vision", page_icon=":material/videocam:", layout="wide")
+st.html(
+    """<style>
+    .block-container {padding-top: 4.2rem; max-width: 1400px;}
+    .title-bar {background: #1E1033; color: #fff; padding: .8rem 1.2rem; border-radius: 10px;
+                font-weight: 700; font-size: 1.15rem; margin-bottom: .6rem;}
+    .count-row {display: flex; justify-content: space-between; background: #F4EFFE; border-radius: 8px;
+                padding: .55rem .9rem; margin-bottom: .5rem;}
+    .count-row b {color: #7C3AED; font-size: 1.1rem;}
+    .tiles {display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;}
+    @media (max-width: 700px) {.tiles {grid-template-columns: repeat(2, 1fr);}}
+    .tile {border: 1.5px solid #CFC3E6; border-radius: 10px; padding: .7rem 1rem;}
+    .tile span {color: #5A4B78; font-size: .85rem;}
+    .tile strong {display: block; font-size: 1.7rem; line-height: 1.5;}
+    .note {color: #5A4B78; font-size: .85rem; margin-top: .6rem;}
+    .alert {border-left: 4px solid; border-radius: 6px; padding: .5rem .8rem; margin-bottom: .5rem;}
+    .alert.left {background: #FFF4E0; border-color: #D9800B;}
+    .alert.seen {background: #FDECEC; border-color: #C62828;}
+    :is(.st-key-panel_start, .st-key-phone_start) label {justify-content: center; background: #7C3AED;
+        border-radius: 8px; padding: .5rem 1rem; width: 100%; cursor: pointer;}
+    :is(.st-key-panel_start, .st-key-phone_start) label:hover {background: #6D28D9;}
+    :is(.st-key-panel_start, .st-key-phone_start) label:has(:focus-visible) {outline: 3px solid #B79CF3;}
+    :is(.st-key-panel_start, .st-key-phone_start) label > div:not([data-testid]) {display: none;}
+    :is(.st-key-panel_start, .st-key-phone_start) p {color: #fff; font-weight: 600;}
+    [data-testid="stStatusWidget"] {display: none;}
+    @media (min-width: 768px) {.st-key-phone_controls {display: none;}}
+    </style>
+    <div class="title-bar">Smart Campus Vision</div>"""
+)
+
+
+# ---------------------------------------------------------------- models and background worker
+
+
+@st.cache_resource(show_spinner="Loading the model. The first time takes about ten seconds...", max_entries=3)
+def get_detector(key: str):
+    return open_detector(key, SETTINGS.device, SETTINGS.threads)
+
+
+def automatic_choice() -> tuple[str, float]:
+    """The model this computer should use, and the speed we expect from it."""
+    if SETTINGS.model != "auto":
+        return SETTINGS.model, 10.0
+    if "choice" not in st.session_state:
+        with st.status("Checking how fast this computer is (first start only)...") as status:
+            choice, _ = best_for_this_computer(status.write, again=st.session_state.pop("test_again", False))
+            status.update(label=f"Ready: {MODELS[choice.model].title}", state="complete")
+        st.session_state.choice = (choice.model, choice.fps)
+    return st.session_state.choice
+
+
+def get_worker(key: str, fps: float) -> Worker:
+    """One background worker per visitor. Changing the model keeps the history."""
+    old: Worker | None = st.session_state.get("worker")
+    if old is None or st.session_state.worker_model != key:
+        backup = (lambda: open_detector("yolo26n", "CPU")) if "yolo26n" in MODELS else None
+        worker = Worker(get_detector(key), fps, make_backup=backup)
+        if old is not None:
+            worker.history = old.history
+            old.stop()
+        st.session_state.worker, st.session_state.worker_model = worker, key
+    return st.session_state.worker
+
+
+def count_rows(counts: dict[str, int]) -> str:
+    return "".join(f'<div class="count-row">{html.escape(n)}<b>{c}</b></div>' for n, c in counts.items())
+
+
+def camera_is_on() -> bool:
+    """The two Start controls work like two switches for one staircase light: using either one changes it."""
+    return bool(st.session_state.get("panel_start")) != bool(st.session_state.get("phone_start"))
+
+
+def start_button(place: str) -> None:
+    """Start or stop the camera. Shown in the left panel, and above the video on phones.
+
+    It looks like a button but is a switch on purpose. A button press is one single message, and Streamlit
+    loses it when the camera box reports something at the same moment. A switch keeps its position in the
+    browser, which sends it along every time, so a press always counts.
+    """
+    st.toggle("Stop" if camera_is_on() else "Start", key=place, width="stretch")
+
+
+if not MODELS:
+    st.error(f"No models found in {MODELS_DIR}. Run setup.bat, or: python evaluation/export_models.py")
+    st.stop()
+
+# ---------------------------------------------------------------- left panel: controls
+
+auto_key, auto_fps = automatic_choice()
+playing = camera_is_on()
+st.session_state.setdefault("region", None)
+
+with st.sidebar:
+    slider = st.slider(
+        "Confidence", START_TRACK_AT, 0.95, SETTINGS.slider, 0.05, help="Higher: fewer mistakes, but more misses."
+    )
+    keys = ["auto", *MODELS]
+    model_choice = st.selectbox(
+        "Model",
+        keys,
+        format_func=lambda k: f"Automatic: {MODELS[auto_key].title}" if k == "auto" else MODELS[k].title,
+        help="Automatic picks the most accurate model that keeps up on this computer.",
+    )
+    model_key = auto_key if model_choice == "auto" else model_choice
+    worker = get_worker(model_key, auto_fps)
+    if playing != st.session_state.get("was_playing", False):  # just switched on or off: start counting afresh
+        worker.reset()
+        st.session_state.was_playing = playing
+
+    if SETTINGS.model == "auto" and not playing and st.button("Test speed again", type="tertiary"):
+        del st.session_state.choice
+        st.session_state.test_again = True
+        st.rerun()
+    start_button("panel_start")
+    st.caption("Tell people before you start. Nothing is recorded, and nobody is identified.")
+
+    use_region = st.toggle("Only count inside my region", disabled=st.session_state.region is None)
+    capacity = st.number_input("Room capacity", 1, 1000, SETTINGS.capacity)
+    wait_seconds = st.number_input("Left-behind alert after (seconds)", 5, 600, int(SETTINGS.wait_seconds))
+    labels = worker.pipeline.detector.labels
+    alert_label = st.selectbox("Alert me when this appears", ["(off)", *sorted(labels)])
+    blur = st.toggle("Blur heads")
+
+region = st.session_state.region if use_region and st.session_state.region else Region.whole()
+worker.options = Options(
+    min_score=slider,
+    region=region,
+    wait_seconds=float(wait_seconds),
+    alert_label=None if alert_label == "(off)" else alert_label,
+    blur_heads=blur,
+)
+
+
+def show_video(frame: av.VideoFrame) -> av.VideoFrame:
+    """Runs for every camera frame. It only draws; the worker finds objects at its own pace."""
+    current: Worker = worker
+    picture = frame.to_ndarray(format="bgr24")
+    current.submit(picture)
+    view = draw(picture, current.snapshot, current.options.region, current.options.blur_heads)
+    return av.VideoFrame.from_ndarray(view, format="bgr24")
+
+
+# ---------------------------------------------------------------- pages
+
+# Only the open page is drawn. Live is always drawn, so the video keeps running behind the others.
+live, photo, video, region_page, history_page, experiments = st.tabs(
+    ["Live", "Photo", "Video file", "Region", "History", "Experiments"], key="page", on_change="rerun"
+)
+
+with live:
+    if IN_CLOUD and not HAS_RELAY:
+        st.info("Live video needs a relay that is not set up here. The Photo page works without it.")
+    with st.container(key="phone_controls"):  # on a phone the left panel is folded away
+        start_button("phone_start")
+    centre, right = st.columns([3, 1], gap="medium")
+    with centre:
+        webrtc_streamer(
+            key="camera",
+            mode=WebRtcMode.SENDRECV,
+            desired_playing_state=playing,
+            # On one laptop, browser and app find each other without help from the internet. Skipping that
+            # step starts the video faster and lets the demo work offline. Online, the relay settings apply.
+            rtc_configuration=None if IN_CLOUD else {"iceServers": []},
+            video_frame_callback=show_video,
+            media_stream_constraints={
+                "video": {
+                    "width": {"ideal": SETTINGS.camera_width},
+                    "height": {"ideal": SETTINGS.camera_height},
+                    "frameRate": {"ideal": SETTINGS.camera_fps},
+                },
+                "audio": False,
+            },
+            async_processing=True,
+        )
+
+    with right:
+        st.markdown("**Object count**")
+        counts_box = st.empty()
+    tiles_box = st.empty()
+
+
+def counts_html(now: Snapshot) -> str:
+    """The right-hand list: counts first, then anything that needs a person's attention."""
+    parts = [count_rows(now.counts) or '<div class="count-row">Nothing yet</div>']
+    for item in now.left_behind:
+        waited = int(item.seconds) // 5 * 5
+        name = html.escape(item.label)
+        parts.append(f'<div class="alert left"><b>Left behind:</b> {name}, over {waited} s alone</div>')
+    if now.alert_active:
+        parts.append(f'<div class="alert seen"><b>In view:</b> {html.escape(worker.options.alert_label or "")}</div>')
+    return "".join(parts)
+
+
+def tiles_html(now: Snapshot) -> str:
+    """The number tiles under the video, and one line about the model."""
+    people = worker.history.typical("person") if playing else 0
+    values = {
+        "Total objects": len(now.objects),
+        "Object types": len(now.counts),
+        "Frame rate": f"{now.fps:.0f} FPS",
+        "Room use": f"{100 * people / capacity:.0f}%",
+    }
+    tile = '<div class="tile"><span>{}</span><strong>{}</strong></div>'
+    tiles = "".join(tile.format(name, value) for name, value in values.items())
+    detector = worker.pipeline.detector
+    where = "Intel graphics" if detector.device == "GPU" else "the CPU"
+    speed = f", {now.latency_ms:.0f} ms per picture" if now.latency_ms else ""
+    notes = [f"{detector.info.title} on {where}{speed}"]
+    if now.notice:
+        notes.append(now.notice)
+    if now.error:
+        notes.append(f"The model stopped working: {now.error}. Try another model in the left panel.")
+    lines = "".join(f'<div class="note">{html.escape(note)}</div>' for note in notes)
+    return f'<div class="tiles">{tiles}</div>{lines}'
+
+
+def find_in_photo(picture: np.ndarray, detector) -> tuple[np.ndarray, dict[str, int]]:
+    height, width = picture.shape[:2]
+    found = detector.detect(picture)
+    objects = (
+        tuple(
+            SeenObject(i, detector.label(c), tuple(map(float, box)), float(score), hidden=False)
+            for i, (box, c, score) in enumerate(zip(found.xyxy, found.class_id, found.confidence))
+            if score >= slider
+        )
+        if len(found)
+        else ()
+    )
+    snapshot = Snapshot(objects=objects, size=(width, height))
+    return draw(picture, snapshot, Region.whole(), blur), count_by_label(objects)
+
+
+def show_result(picture: np.ndarray, counts: dict[str, int]) -> None:
+    left, side = st.columns([3, 1], gap="medium")
+    left.image(picture, channels="BGR", width="stretch")
+    side.markdown("**Object count**")
+    side.html(count_rows(counts) or '<div class="count-row">Nothing found</div>')
+
+
+if photo.open:
+    with photo:
+        st.caption("Works on any connection, so it is also the backup if live video cannot connect.")
+        careful = "rfdetr_s" in MODELS and st.toggle("Extra careful (RF-DETR, slower but finds more)", key="careful")
+        source = st.radio("Photo from", ["File", "Camera"], horizontal=True, label_visibility="collapsed")
+        upload = (
+            st.camera_input("Take a photo")
+            if source == "Camera"
+            else st.file_uploader("Photo", ["jpg", "jpeg", "png", "webp"])
+        )
+        if upload:
+            image = ImageOps.exif_transpose(Image.open(upload)).convert("RGB")  # phones store photos sideways
+            image.thumbnail((1920, 1920))
+            show_result(
+                *find_in_photo(np.array(image)[:, :, ::-1].copy(), get_detector("rfdetr_s" if careful else model_key))
+            )
+
+if video.open:
+    with video:
+        clip = st.file_uploader("Short video", ["mp4", "mov", "avi", "webm"])
+        if clip and st.button("Analyse video"):
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as copy:
+                copy.write(clip.getbuffer())
+            reader = cv2.VideoCapture(copy.name)
+            rate, total = reader.get(cv2.CAP_PROP_FPS) or 25, int(reader.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+            step = max(1, round(rate / 8))  # eight pictures per second are enough to follow objects
+            pipeline, rows = Pipeline(get_detector(model_key), rate / step), []
+            progress, screen = st.progress(0.0), st.empty()
+            for number in range(total):
+                if not reader.grab():
+                    break
+                if number % step:
+                    continue
+                _, picture = reader.retrieve()
+                result = pipeline.process(picture, number / rate, worker.options)
+                rows.append({"time": number / rate, **result.counts})
+                screen.image(draw(picture, result, region, blur), channels="BGR", width="stretch")
+                progress.progress(min(1.0, number / total))
+            reader.release()
+            os.unlink(copy.name)
+            progress.empty()
+            if rows:
+                most = pd.DataFrame(rows).fillna(0).drop(columns="time").max().astype(int)
+                st.markdown("**Most seen at one moment**")
+                st.html(count_rows(most.sort_values(ascending=False).to_dict()) or "Nothing found")
+
+if region_page.open:
+    with region_page:
+        st.caption("Start the camera, take a picture, then click the corners of the area that matters, such as a desk.")
+        corners: list[tuple[float, float]] = st.session_state.setdefault("corners", [])
+        buttons = st.columns(4)
+        if buttons[0].button("Take a picture", width="stretch"):
+            st.session_state.still = None if worker.last_picture is None else worker.last_picture.copy()
+            corners.clear()
+        if buttons[1].button("Undo last corner", width="stretch", disabled=not corners):
+            corners.pop()
+        if buttons[2].button("Save region", type="primary", width="stretch", disabled=len(corners) < 3):
+            st.session_state.region = Region(tuple(corners))
+            corners.clear()
+            st.toast("Saved. Turn on 'Only count inside my region' in the left panel.")
+            st.rerun()
+        if buttons[3].button("Delete region", width="stretch", disabled=st.session_state.region is None):
+            st.session_state.region = None
+            st.rerun()
+        still = st.session_state.get("still")
+        if still is None:
+            st.info("No picture yet. Start the camera, then press 'Take a picture'.")
+        else:
+            view = still.copy()
+            height, width = view.shape[:2]
+            points = np.array([(x * width, y * height) for x, y in corners], np.int32).reshape(-1, 2)
+            cv2.polylines(view, [points], len(points) > 2, (237, 58, 124), 3, cv2.LINE_AA)
+            for x, y in points:
+                cv2.circle(view, (int(x), int(y)), 7, (237, 58, 124), -1, cv2.LINE_AA)
+            shown = cv2.resize(view, (960, round(960 * height / width)))
+            click = streamlit_image_coordinates(shown[:, :, ::-1], key="corner_clicks")
+            if click and click.get("unix_time") != st.session_state.get("last_click"):
+                st.session_state.last_click = click.get("unix_time")
+                corners.append((click["x"] / shown.shape[1], click["y"] / shown.shape[0]))
+                st.rerun()
+
+
+def history_chart(table: pd.DataFrame) -> alt.Chart:
+    """Counts over time. At most eight lines; the rarest objects are left to the table."""
+    step = max(1, len(table) // 300)  # 300 points are plenty for the eye and keep the page fast
+    table = table.groupby(np.arange(len(table)) // step).max().set_index(table.index[::step]) if step > 1 else table
+    names = list(table.max().sort_values(ascending=False).index[:8])
+    long = table[names].rename_axis("time").reset_index().melt("time", var_name="object", value_name="count")
+    hover = alt.selection_point(fields=["time"], nearest=True, on="pointerover", empty=False)
+    base = alt.Chart(long).encode(
+        x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M:%S", grid=False, labelColor="#5A4B78")),
+        y=alt.Y("count:Q", title="Objects in view", axis=alt.Axis(tickMinStep=1, format="d", gridColor="#ECE7F6")),
+        color=alt.Color(
+            "object:N",
+            sort=names,
+            scale=alt.Scale(domain=names, range=CHART_COLOURS[: len(names)]),
+            legend=alt.Legend(title=None, orient="top") if len(names) > 1 else None,
+        ),
+    )
+    lines = base.mark_line(interpolate="step-after", strokeWidth=2)
+    dots = base.mark_circle(size=70).encode(
+        opacity=alt.condition(hover, alt.value(1), alt.value(0)),
+        tooltip=[alt.Tooltip("time:T", format="%H:%M:%S"), "object:N", "count:Q"],
+    )
+    return (lines + dots.add_params(hover)).properties(height=320)
+
+
+if history_page.open:
+    with history_page:
+        chart_box = st.empty()
+        st.download_button("Download CSV", worker.history.csv, "counts.csv", "text/csv")
+
+
+def draw_history() -> None:
+    table = worker.history.table()
+    if table.empty or not len(table.columns):
+        chart_box.info("Counts appear here after the camera has seen something.")
+        return
+    with chart_box.container():
+        st.altair_chart(history_chart(table), width="stretch")
+        with st.expander("Show the numbers"):
+            st.dataframe(table.iloc[::-1], width="stretch")
+
+
+if experiments.open:
+    with experiments:
+        st.caption("Fills in the experiment table from the guide with measured numbers. Change one thing at a time.")
+        results: list[dict] = st.session_state.setdefault("results", [])
+        first, second, third, fourth = st.columns(4, vertical_alignment="bottom")
+        experiment = first.selectbox("Experiment", list(EXPERIMENTS))
+        condition = second.selectbox("Condition", EXPERIMENTS[experiment])
+        target = third.selectbox("Object to look for", labels, index=labels.index("bottle"))
+        if fourth.button("Record 10 seconds", type="primary", width="stretch", disabled=not playing):
+            needed = float(condition) if experiment == "Confidence" else slider
+            worker.recorder = recorder = ExperimentRecorder(experiment, condition, target, 10, needed)
+            bar, started = st.progress(0.0, "Recording. Keep the object in view."), time.monotonic()
+            while not recorder.finished and time.monotonic() - started < 15:
+                time.sleep(0.2)
+                bar.progress(min(1.0, (time.monotonic() - started) / 10), "Recording. Keep the object in view.")
+            worker.recorder = None
+            bar.empty()
+            results.append(recorder.result())
+        if not playing:
+            st.info("Start the camera first.")
+        if results:
+            frame = pd.DataFrame(results)
+            strength = frame["average_confidence"]
+            frame["average_confidence"] = [f"{v:.2f}" if pd.notna(v) else "not found" for v in strength]
+            st.dataframe(
+                frame,
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "found_percent": st.column_config.NumberColumn("found in", format="%.0f%% of frames"),
+                    "average_confidence": "average confidence",
+                    "seen_as": "also seen as",
+                },
+            )
+            st.download_button("Download table", frame.to_csv(index=False), "experiments.csv", "text/csv")
+
+
+# ---------------------------------------------------------------- keep the numbers fresh
+
+
+def update(shown: dict[str, str], name: str, box, content: str, force: bool = False) -> None:
+    """Send a part of the page to the browser only when it has changed."""
+    if force or shown.get(name) != content:
+        box.html(content)
+        shown[name] = content
+
+
+def keep_fresh() -> None:
+    """Runs until the user clicks something, which starts this script again from the top.
+
+    Streamlit's timed refresh (st.fragment with run_every) was measured here: it cut detection from 30
+    to about 10 pictures per second, because redrawing the page and running the model share one
+    graphics chip. Sending only the changed numbers avoids that.
+    """
+    shown: dict[str, str] = {}
+    turn = 0
+    while True:
+        now = worker.snapshot if playing else Snapshot()  # a last picture may still arrive after Stop
+        if live.open:
+            update(shown, "counts", counts_box, counts_html(now))
+            if turn % 4 == 0:  # once a second; also lets Streamlit end this loop when the page is closed
+                update(shown, "tiles", tiles_box, tiles_html(now), force=True)
+        elif turn % 20 == 0:
+            if history_page.open:
+                draw_history()
+            else:
+                tiles_box.html(tiles_html(now))
+        if not playing:
+            return
+        turn += 1
+        time.sleep(0.25)
+
+
+keep_fresh()
