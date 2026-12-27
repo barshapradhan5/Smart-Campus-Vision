@@ -24,6 +24,19 @@ With camera, tracking and dashboard all running, YOLO26m (8-bit) detects 27 to 3
 camera picture of 960 x 540 at 30 per second. Windows can slow down programs whose window is minimised or covered.
 With that power-saving mode forced on, a picture took 48 ms instead of 23 ms.
 
+## What would an NVIDIA GPU change?
+
+Measured on Google Colab with an NVIDIA L4 and plain PyTorch, model time only:
+
+| Model | One picture at a time | 16 pictures at once |
+|---|---|---|
+| YOLO26m | 23.4 ms | 5.5 ms per picture |
+| YOLO26s | not measured | 2.2 ms per picture |
+
+For one webcam it would change little: the 8-bit YOLO26m on this laptop's Intel graphics needs 22 ms, about the same.
+The GPU pays off when many pictures arrive at once. 5.5 ms per picture are about 180 pictures per second, enough for
+six cameras at 30 per second.
+
 ## Accuracy
 
 ```

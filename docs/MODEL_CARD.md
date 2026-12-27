@@ -27,6 +27,14 @@ The finished 8-bit models, tested on photos that were never used in training.
 | **YOLO26s, full training, stricter limit (included)** | 0.70 | 96.0% | 3 of 75 |
 | YOLO26m, full training, stricter limit | 0.70 | 99.5% | 4 of 75 |
 
+Scores by Ultralytics on Google Colab (NVIDIA L4), before the conversion to 8 bits, on the same 200 photos:
+
+| Version | AP50 | Cards found | Correct when it says "ID card" |
+|---|---|---|---|
+| YOLO26s, short trial on a laptop CPU | 0.988 | 94.5% | 97.7% |
+| **YOLO26s, full training** | 0.998 | 98.0% | 98.5% |
+| YOLO26m, full training | 0.996 | 98.0% | 99.1% |
+
 - **Why a stricter limit?** The full training found more cards but also raised more false alarms. The limit was chosen
   on 95 validation photos and half of the photos without a card: 0.70 is the lowest one without a false alarm there.
   The table shows the results on the 200 test photos and the other half.
