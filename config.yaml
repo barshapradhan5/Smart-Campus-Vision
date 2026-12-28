@@ -14,8 +14,8 @@ laptop:
   wait_seconds: 10       # left-behind alert; use about 120 in real rooms
 
 cloud:
-  model: yolo26n
-  photo_model: yolo26s_campus  # a photo is not in a hurry, so the stronger models have time for it
+  model: yolo26s_campus  # the same as on the laptop; the free server reads 12 pictures per second with it
+  photo_model: null
   device: CPU            # the free server has no graphics chip
   threads: 2
   camera_width: 640

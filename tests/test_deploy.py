@@ -49,4 +49,15 @@ def test_the_online_version_starts_from_zero_without_an_error(monkeypatch):
     monkeypatch.setenv("SCV_PROFILE", "cloud")
     page = AppTest.from_file(str(START_FILE), default_timeout=120).run()
     assert not page.exception, [problem.value for problem in page.exception]
-    assert "YOLO26n" in page.selectbox[0].options[0]  # the small model for the small server
+    models = page.selectbox[0].options
+    assert models[0] == "Default: YOLO26s + campus list"  # visitors see the same names as on the laptop
+    assert "RF-DETR Small (most accurate)" in models
+    assert not any("relay" in note.value for note in page.info)  # live video works on most networks without one
+
+
+def test_every_model_is_small_enough_for_github():
+    """GitHub warns above 50 MB for one file and refuses 100 MB. The online app can only offer what is uploaded."""
+    models = START_FILE.parents[1] / "models"
+    used = [file for file in models.glob("*/model.bin") if (file.parent / "info.json").exists()]
+    assert used
+    assert [file.parent.name for file in used if file.stat().st_size > 50_000_000] == []

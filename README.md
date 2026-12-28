@@ -75,7 +75,7 @@ The same models on a real desk: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 | YOLO26s | 49.1% | 33.7% | 16 ms |
 | **YOLO26s + campus list** (default) | 48.9% | 33.5% | 25 ms |
 | YOLO26m | 53.1% | 40.4% | 22 ms |
-| RF-DETR Small (for photos) | 57.5% | 46.8% | 75 ms |
+| RF-DETR Small (for photos) | 57.0% | 46.3% | 85 ms |
 
 ## Pens, markers and ID cards
 

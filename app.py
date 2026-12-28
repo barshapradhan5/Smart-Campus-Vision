@@ -38,7 +38,6 @@ if SETTINGS.video_kilobits:
     allow_sharp_video(SETTINGS.video_kilobits)
 MODELS = available_models()
 IN_CLOUD = SETTINGS.device == "CPU" and os.environ.get("SCV_PROFILE") == "cloud"
-HAS_RELAY = bool(os.environ.get("CLOUDFLARE_TURN_KEY_ID"))
 # Others in the same Wi-Fi may open the dashboard too, with their own webcam. Our phone is not for them.
 AT_THIS_COMPUTER = not IN_CLOUD and st.context.ip_address in (None, "127.0.0.1", "::1")
 DEFAULT_NAME = "Automatic" if SETTINGS.model == "auto" else "Default"
@@ -277,10 +276,10 @@ live, photo, video, region_page, history_page, experiments = st.tabs(
 )
 
 with live:
-    if IN_CLOUD and not HAS_RELAY:
+    if IN_CLOUD:
         st.info(
-            "Live video needs a relay that is not set up here. The Photo page works without it. On a phone, open this "
-            "page in the phone's browser and choose Photo, then Camera."
+            "Press Start and allow the camera. If no picture appears, this network blocks live video: open Photo and "
+            "choose Camera. To use a phone's camera, open this page on the phone."
         )
     with st.container(key="phone_controls"):  # on a phone the left panel is folded away
         start_button("phone_start")
@@ -311,6 +310,7 @@ with live:
                         "width": {"ideal": SETTINGS.camera_width},
                         "height": {"ideal": SETTINGS.camera_height},
                         "frameRate": {"ideal": SETTINGS.camera_fps},
+                        "facingMode": {"ideal": "environment"},  # on a phone, the camera on its back
                     },
                     "audio": False,
                 },

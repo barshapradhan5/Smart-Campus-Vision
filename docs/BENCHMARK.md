@@ -20,7 +20,7 @@ Intel i7-1355U with Iris Xe graphics, plugged in, 1280 x 720 picture, from readi
 | YOLO26s, 8-bit | Intel graphics | 16 ms |
 | YOLO26m, 8-bit | Intel graphics | 22 ms |
 | YOLO26m, full precision | Intel graphics | 32 ms |
-| RF-DETR Small | Intel graphics | 75 ms |
+| RF-DETR Small, stored in 8 bits | Intel graphics | 85 ms |
 | YOLO11n the guide's way (PyTorch) | CPU | 61 ms |
 | YOLO26m, full precision | CPU | 318 ms |
 
@@ -59,7 +59,7 @@ average. "Overlapped" means at least half of the object's box lies under another
 | YOLO26s, 8-bit | 49.1% | 33.7% | 17.5% | 0.40 |
 | YOLO26m, 8-bit | 53.1% | 40.4% | 23.1% | 0.44 |
 | YOLO26m, full precision | 53.8% | 40.7% | 23.2% | 0.44 |
-| RF-DETR Small | 57.5% | 46.8% | 25.7% | 0.46 |
+| RF-DETR Small, stored in 8 bits | 57.0% | 46.3% | 25.2% | 0.46 |
 | YOLO26s + campus list | 48.9% | 33.5% | 17.0% | 0.41 |
 | Campus list alone | 36.0% | 22.0% | 7.3% | 0.71 |
 | Open Images | 29.0% | 17.8% | 3.6% | 0.18 |

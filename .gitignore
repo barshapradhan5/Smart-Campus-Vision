@@ -22,8 +22,5 @@ cache/
 *.zip
 kernel.errors.txt
 
-# The accurate model is large; make it with: python evaluation/export_models.py rfdetr_s
-models/rfdetr_s/
-
 # The unpacked Colab download; the used model is in models/campus81_s
 models/campus81_models/
