@@ -218,7 +218,7 @@ class Pair:
         self.info, self.everyday, self.campus, self.device = info, everyday, campus, everyday.device
         new = [n for n in campus.labels if n not in COCO80]  # its other names are the first model's job
         self.labels = (*everyday.labels, *(n for n in new if n not in everyday.labels))
-        self._number = {i: self.labels.index(n) for i, n in enumerate(campus.labels) if n in new}
+        self._number = {i: self.labels.index(n) for i, n in enumerate(campus.labels) if n in [*new, "person"]}
 
     def label(self, class_id: int) -> str:
         return self.labels[int(class_id)]
@@ -247,6 +247,10 @@ class Pair:
             more = more[np.isin(more.class_id, list(self._number))]
         if len(more):
             more.class_id = np.array([self._number[int(c)] for c in more.class_id])
+            # People this model sees must be blurred as well, but counting them is the first model's job. So they
+            # get the lowest score: too weak to be counted or to start a track.
+            person = more.class_id == self.labels.index("person")
+            more.confidence = np.where(person, np.minimum(more.confidence, SCORE_FLOOR), more.confidence)
         return more
 
     def _together(self, found: sv.Detections, more: sv.Detections) -> sv.Detections:
@@ -259,12 +263,17 @@ class Pair:
         for f, m in same_place:
             first, second = self.label(found.class_id[f]), self.label(more.class_id[m])
             sure = found.confidence[f]
+            if "person" in (first, second):
+                continue  # never dropped here: "Blur heads" has to know about everyone, however faintly seen
             if second in PENS and first in CALLED_INSTEAD and more.confidence[m] >= 0.35:
                 scores[m] = max(scores[m], sure)  # both saw a thin thing; only the second model can name it
             elif sure >= more.confidence[m] or (sure >= 0.25 and first in TRUSTED - TAKEN_FOR.get(second, set())):
                 keep_more[m] = False
         for f, m in same_place:
-            keep_found[f] &= not keep_more[m]
+            keep_found[f] &= not keep_more[m] or "person" in (
+                self.label(found.class_id[f]),
+                self.label(more.class_id[m]),
+            )
         more = sv.Detections(xyxy=more.xyxy, confidence=scores, class_id=more.class_id)
         return sv.Detections.merge([found[keep_found], more[keep_more]])
 

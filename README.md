@@ -4,7 +4,8 @@ A live dashboard that finds and counts everyday objects on a webcam, shows how f
 when something is left behind. Built for the NVIDIA AI Vision Challenge student project.
 
 **Try it online: [smart-campus-vision-barsha.streamlit.app](https://smart-campus-vision-barsha.streamlit.app)**
-The free server handles photos and short clips. For live video, start the app on your own laptop.
+The free server handles photos and short clips. For live video, start the app on your own laptop. If the page says that the
+app is asleep, press the blue button and wait about a minute.
 
 ![The dashboard counts two bottles, a cup and a phone on a live webcam](docs/dashboard.png)
 

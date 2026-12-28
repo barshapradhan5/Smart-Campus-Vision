@@ -7,7 +7,8 @@ import pytest
 import supervision as sv
 
 import vision.detectors as detectors
-from vision.detectors import COCO80, Pair, available_models
+from vision.detectors import COCO80, SCORE_FLOOR, Pair, available_models
+from vision.pipeline import everyone_in
 
 HERE, NEARLY_HERE, ELSEWHERE = (100, 100, 300, 160), (105, 100, 300, 165), (400, 100, 500, 300)
 
@@ -78,7 +79,19 @@ def test_a_very_weak_everyday_claim_does_not_block_a_pen():
 
 
 def test_everyday_names_come_from_the_everyday_model_only():
-    assert names(pair([], [("cup", 0.9, HERE), ("person", 0.9, ELSEWHERE)])) == []
+    assert names(pair([], [("cup", 0.9, HERE)])) == []
+
+
+def test_a_faintly_seen_person_is_never_dropped_because_the_head_must_be_blurred():
+    assert names(pair([("person", 0.12, HERE)], [("pen", 0.9, NEARLY_HERE)])) == ["pen", "person"]
+
+
+def test_a_person_only_the_second_model_sees_is_blurred_but_not_counted():
+    both = pair([("dog", 0.9, HERE)], [("person", 0.8, NEARLY_HERE), ("person", 0.7, ELSEWHERE)])
+    found = both.detect(np.zeros((400, 640, 3), np.uint8))
+    assert len(everyone_in(found, both)) == 2
+    people = found.confidence[[both.label(c) == "person" for c in found.class_id]]
+    assert (people <= SCORE_FLOOR).all()  # far below the lowest slider position and too weak to start a track
 
 
 def test_both_models_may_find_the_id_card_but_it_has_one_number():
