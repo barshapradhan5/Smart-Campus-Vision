@@ -39,6 +39,8 @@ if SETTINGS.video_kilobits:
 MODELS = available_models()
 IN_CLOUD = SETTINGS.device == "CPU" and os.environ.get("SCV_PROFILE") == "cloud"
 HAS_RELAY = bool(os.environ.get("CLOUDFLARE_TURN_KEY_ID"))
+# Others in the same Wi-Fi may open the dashboard too, with their own webcam. Our phone is not for them.
+AT_THIS_COMPUTER = not IN_CLOUD and st.context.ip_address in (None, "127.0.0.1", "::1")
 DEFAULT_NAME = "Automatic" if SETTINGS.model == "auto" else "Default"
 # Chart colours in a fixed order that people with colour blindness can also tell apart.
 CHART_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -62,10 +64,12 @@ TESTS = [
 # What to do next, until the phone's pictures arrive. The words change by themselves as soon as a step is done.
 PHONE_STEPS = {
     "no phone": """<b>Connect the phone with its USB cable.</b> If this text stays, USB debugging is still off:
-        <ol><li>On the phone, open <b>Settings &gt; About phone</b> and tap <b>Build number</b> seven times.
-        On a Samsung phone it is under <b>Software information</b>.</li>
-        <li>Go back to <b>Settings</b>, open <b>Developer options</b> and switch on <b>USB debugging</b>.</li>
-        <li>Unplug the cable and plug it in again. It must be a cable that also carries data.</li></ol>""",
+        <ol><li>On the phone, open <b>Settings</b> and search for <b>Build number</b>. It is under <b>About phone</b>.
+        Tap it seven times.</li>
+        <li>In <b>Settings</b>, search for <b>USB debugging</b> and switch it on. It is under <b>Developer
+        options</b>.</li>
+        <li>Unplug the cable and plug it in again. If the phone asks what the cable is for, choose <b>File
+        transfer</b>. The cable must be one that also carries data.</li></ol>""",
     "not allowed": """<b>Unlock the phone.</b> It asks "Allow USB debugging?" Tick <b>Always allow from this
         computer</b> and tap <b>Allow</b>.""",
     "ready": """<b>The phone is connected.</b> A page has opened on it. Tap <b>Allow</b> when it asks for the camera.
@@ -203,7 +207,7 @@ with st.sidebar:
     photo_key = SETTINGS.photo_model if model_choice == "auto" and SETTINGS.photo_model in MODELS else model_key
     worker = get_worker(model_key, auto_fps)
     camera = "Webcam"
-    if not IN_CLOUD:  # the cable ends at this computer, not at a server somewhere else
+    if AT_THIS_COMPUTER:
         camera = st.radio(
             "Camera", ["Webcam", "Android phone"], horizontal=True, help="The phone is connected with its USB cable."
         )

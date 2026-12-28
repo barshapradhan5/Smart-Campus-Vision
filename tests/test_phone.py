@@ -1,7 +1,9 @@
 """An Android phone as the camera: its pictures arrive over the USB cable, and only its own pictures are taken."""
 
 import http.client
+import socket
 import subprocess
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -159,3 +161,35 @@ def test_the_address_can_be_typed_on_a_phone(camera):
     assert camera.address == f"localhost:{camera.port}/?key={camera.key}"
     assert len(camera.key) == 8 and camera.key == camera.key.lower() and camera.key.isalnum()
     assert PhoneCamera(port=0).key != camera.key
+
+
+@pytest.mark.parametrize("length", ["-1", "many", ""])
+def test_a_request_with_an_impossible_length_is_answered_at_once(camera, length):
+    with socket.create_connection(("127.0.0.1", camera.port), timeout=3) as line:
+        line.sendall(f"POST /picture?key={camera.key} HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n".encode())
+        assert line.recv(200).startswith(b"HTTP/1.1 400")
+
+
+def cameras_offered(monkeypatch, visitor):
+    """The camera choices the dashboard shows to somebody with this network address."""
+    import streamlit_webrtc
+    from streamlit.runtime.context import ContextProxy
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setattr(streamlit_webrtc, "webrtc_streamer", lambda **settings: None)
+    monkeypatch.setattr(ContextProxy, "ip_address", property(lambda _: visitor))
+    monkeypatch.setattr("vision.video.allow_sharp_video", lambda kilobits: None)  # would last beyond this test
+    page = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=120).run()
+    assert not page.exception
+    return [option for choice in page.radio if choice.label == "Camera" for option in choice.options]
+
+
+def test_the_phone_is_offered_only_to_the_person_at_this_laptop(monkeypatch):
+    """Others in the same Wi-Fi can open the dashboard. They use their own webcam and must never see our phone."""
+    assert cameras_offered(monkeypatch, None) == ["Webcam", "Android phone"]  # None: opened as "localhost"
+    assert cameras_offered(monkeypatch, "10.1.7.99") == []
+
+
+def test_the_start_file_keeps_the_dashboard_on_this_laptop():
+    start = (Path(__file__).resolve().parents[1] / "run.bat").read_text(encoding="utf-8")
+    assert "--server.address localhost" in start

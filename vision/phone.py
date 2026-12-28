@@ -101,6 +101,7 @@ class _Server(ThreadingHTTPServer):
 class _Handler(BaseHTTPRequestHandler):
     camera: PhoneCamera
     protocol_version = "HTTP/1.1"  # one connection for all pictures is faster than a new one for each
+    timeout = 10  # seconds; a silent connection is closed
 
     def do_GET(self) -> None:
         if self._has_key():
@@ -109,11 +110,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._answer(403, "Please open this page from the dashboard.")
 
     def do_POST(self) -> None:
-        size = int(self.headers.get("Content-Length") or 0)
-        if size > 2 * LARGEST:  # do not even read it
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or int(length) > 2 * LARGEST:  # do not even start to read it
             self.close_connection = True
-            self._answer(413, "too large")
+            self._answer(413 if length.isdecimal() else 400, "unsuitable length")
             return
+        size = int(length)
         data = self.rfile.read(size)
         if urlsplit(self.path).path != "/picture":
             self._answer(404, "unknown")

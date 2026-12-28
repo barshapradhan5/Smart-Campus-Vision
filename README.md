@@ -29,8 +29,8 @@ streamlit run app.py
 The dashboard uses the laptop's webcam. If it is missing or poor, choose **Android phone** under **Camera**, press
 **Start** and connect the phone with its USB cable. The page then says what to do next. The first time that is:
 
-1. Switch on **USB debugging** on the phone (**Settings > About phone**, tap **Build number** seven times, then
-   **Settings > Developer options**).
+1. On the phone, search the settings for **Build number** and tap it seven times. Then search for **USB debugging** and
+   switch it on.
 2. Tap **Allow** when the phone asks about USB debugging, and again when it asks for the camera.
 
 No Wi-Fi is needed, and no app on the phone. The pictures go through the cable to this laptop only and are not stored.
