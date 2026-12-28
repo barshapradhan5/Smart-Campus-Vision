@@ -42,10 +42,10 @@ class SeenObject:
 def hold_seconds(last_box: Box, other_boxes: Iterable[Box]) -> float:
     """How long to keep counting an object after it vanishes.
 
-    DECISION TO EXPLAIN IN THE INTERVIEW. If another object covered or touched it when we last saw
-    it, it is probably hidden, so we wait longer. If it was out in the open, someone probably took
-    it away, so we let go sooner. Touching counts because the model boxes only the visible part:
-    as a laptop slides in front of a bottle, the two boxes meet edge to edge.
+    If another object covered or touched it when we last saw it, it is probably hidden, so we wait
+    longer. If it was out in the open, someone probably took it away, so we let go sooner.
+    Touching counts because the model boxes only the visible part: as a laptop slides in front of
+    a bottle, the two boxes meet edge to edge.
     """
     reach = 0.1 * max(last_box[2] - last_box[0], last_box[3] - last_box[1])
     grown = (last_box[0] - reach, last_box[1] - reach, last_box[2] + reach, last_box[3] + reach)

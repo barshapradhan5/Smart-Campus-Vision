@@ -176,7 +176,7 @@ def false_alarms(model_folder: Path, photos: list[Path], slider: float = 0.5) ->
 
 
 def nvidia_speed(size: str) -> float:
-    """Milliseconds per picture on an NVIDIA GPU, for the interview question about GPUs."""
+    """Milliseconds per picture on an NVIDIA GPU, to compare with the laptop."""
     from ultralytics import YOLO
 
     model, picture = YOLO(f"{size}.pt"), torch.rand(1, 3, 384, 640, device="cuda").half()

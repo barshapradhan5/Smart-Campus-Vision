@@ -31,8 +31,8 @@ class SpeedResult:
 def choose_model(results: Sequence[SpeedResult], min_fps: float = 15.0) -> SpeedResult:
     """The most accurate model that is fast enough; if none is, the fastest one.
 
-    DECISION TO EXPLAIN IN THE INTERVIEW. Accuracy comes first, but only among models that keep up
-    with live video. 15 frames per second is the figure shown in the guide's own dashboard.
+    Accuracy comes first, but only among models that keep up with live video. 15 frames per second
+    is the figure shown in the guide's own dashboard.
     """
     if not results:
         raise ValueError("No model has been measured.")

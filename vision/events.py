@@ -24,9 +24,8 @@ class LeftBehind:
 def person_is_with(item: Box, person: Box) -> bool:
     """Is this person close enough to be looking after the item?
 
-    DECISION TO EXPLAIN IN THE INTERVIEW. We use half the person's height as "arm's reach",
-    because it works near the camera and far from it. A larger reach misses real cases; a
-    smaller one raises false alerts.
+    We use half the person's height as "arm's reach", because it works near the camera and far
+    from it. A larger reach misses real cases; a smaller one raises false alerts.
     """
     reach = 0.5 * (person[3] - person[1])
     gap_x = max(person[0] - item[2], item[0] - person[2], 0.0)
