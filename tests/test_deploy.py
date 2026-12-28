@@ -37,3 +37,16 @@ def test_nothing_is_dropped_while_the_files_stay_the_same(pretend_server):
     current = sys.modules["vision.detectors"] = types.ModuleType("vision.detectors")
     pretend_server()
     assert sys.modules["vision.detectors"] is current
+
+
+def test_the_online_version_starts_from_zero_without_an_error(monkeypatch):
+    """The server starts from zero after every pause. Runs the real start file with the real models."""
+    import streamlit_webrtc
+    from streamlit.testing.v1 import AppTest
+
+    # The test tool has no camera box; everything else on the page is real.
+    monkeypatch.setattr(streamlit_webrtc, "webrtc_streamer", lambda **settings: None)
+    monkeypatch.setenv("SCV_PROFILE", "cloud")
+    page = AppTest.from_file(str(START_FILE), default_timeout=120).run()
+    assert not page.exception, [problem.value for problem in page.exception]
+    assert "YOLO26n" in page.selectbox[0].options[0]  # the small model for the small server
