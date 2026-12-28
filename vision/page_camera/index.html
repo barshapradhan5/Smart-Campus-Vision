@@ -34,6 +34,7 @@
 
       async function openCamera() {
         video.srcObject?.getTracks().forEach((track) => track.stop());
+        const waiting = setTimeout(say, 6000, "Waiting for the camera. Keep this window open in front, allow the camera if the browser asks, and close other programs that use it.");
         const which = chosen ? { deviceId: { exact: chosen } } : { facingMode: { ideal: "environment" } };
         for (let tries = 1; ; tries++) {
           try {
@@ -42,9 +43,11 @@
               video: { ...which, width: { ideal: 1280 }, height: { ideal: 720 } },
             });
             await video.play();
+            clearTimeout(waiting);
             break;
           } catch (problem) {
             if (problem.name !== "NotAllowedError" && tries < 6) { await pause(500); continue; } // still in use by the direct video
+            clearTimeout(waiting);
             say(problem.name === "NotAllowedError"
               ? "The camera is blocked. Click the sign beside the address, allow the camera and load this page again."
               : "The camera did not open: " + problem.message);

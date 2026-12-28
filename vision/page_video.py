@@ -15,7 +15,8 @@ import numpy as np
 import streamlit.components.v1 as components
 from PIL import Image
 
-LARGEST = 4_000_000  # pixels; the browser sends 230,000
+LONGEST_SIDE = 1280  # pixels; our page sends 640
+LONGEST_TEXT = 1_000_000  # characters; our page sends about 50,000
 
 # Returns {"number": ..., "picture": ...}, a new one up to ten times per second, and shows the picture in `answer`.
 page_camera = components.declare_component("page_camera", path=str(Path(__file__).with_name("page_camera")))
@@ -26,11 +27,16 @@ def to_text(picture: np.ndarray) -> str:
 
 
 def to_picture(text: str | None) -> np.ndarray | None:
-    """The picture a browser sent, or None. Its size is checked before it is unpacked and could fill the memory."""
+    """The picture a browser sent, or None if it is anything else than our page would send.
+
+    A small file can unpack to gigabytes, and all visitors share one small server. So the size is checked first.
+    """
+    if not isinstance(text, str) or len(text) > LONGEST_TEXT:
+        return None
     try:
-        image = Image.open(io.BytesIO(b64decode(text or "")))
-        if image.width * image.height > LARGEST:
+        image = Image.open(io.BytesIO(b64decode(text)), formats=["JPEG"])
+        if min(image.size) < 32 or max(image.size) > LONGEST_SIDE:
             return None
         return cv2.cvtColor(np.array(image.convert("RGB")), cv2.COLOR_RGB2BGR)
-    except (ValueError, OSError):
+    except (ValueError, OSError, Image.DecompressionBombError):
         return None

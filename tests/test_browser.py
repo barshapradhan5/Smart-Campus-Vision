@@ -326,6 +326,22 @@ def test_on_a_phone_the_camera_can_be_started_without_opening_the_menu(page, add
     assert found
 
 
+def test_the_page_says_what_to_do_when_the_camera_does_not_open(page, address):
+    """Chrome keeps the camera shut while its window is minimised, and other programs can hold on to it."""
+    if control(page, "Stop").count():
+        press(page, "Stop")
+    visitor = page.context.browser.new_page(viewport={"width": 1440, "height": 1000})
+    visitor.add_init_script("navigator.mediaDevices.getUserMedia = () => new Promise(() => {})")
+    visitor.goto(address)
+    control(visitor, "Start").wait_for(timeout=30_000)
+    assert "Waiting for the camera" not in visitor.inner_text("body")
+    press(visitor, "Start")
+    assert wait_until(lambda: "Waiting for the camera" in visitor.inner_text("body"), seconds=12)
+    press(visitor, "Stop")
+    assert wait_until(lambda: "Waiting for the camera" not in visitor.inner_text("body"), seconds=5)
+    visitor.close()
+
+
 def test_online_the_video_also_arrives_where_the_network_blocks_it(page, webcam):
     """Many offices and some mobile networks let no direct video through. This browser does not either."""
     if control(page, "Stop").count():

@@ -61,6 +61,9 @@ TESTS = [
     ("Unknown object", "ID card", "Hold up an ID card. Cover the name, the number and the photo."),
     ("Unknown object", "marker", "Hold up a marker."),
 ]
+CAMERA_WAITS = """<div class="steps"><b>Waiting for the camera.</b> Keep this window open in front, and choose
+    <b>Allow</b> if the browser asks. If nothing happens, close other programs that use the camera, such as
+    Zoom.</div>"""
 # What to do next, until the phone's pictures arrive. The words change by themselves as soon as a step is done.
 PHONE_STEPS = {
     "no phone": """<b>Connect the phone with its USB cable.</b> If this text stays, USB debugging is still off:
@@ -217,6 +220,7 @@ with st.sidebar:
     if (playing, camera) != st.session_state.get("was", (False, "Webcam")):  # switched on, off or over: count afresh
         worker.reset(listening=playing)
         st.session_state.was = (playing, camera)
+        st.session_state.started_at = time.monotonic()
         for old in ("offered_at", "shown"):
             st.session_state.pop(old, None)
     by_page = IN_CLOUD and ("by_page" in st.session_state or st.query_params.get("video") == "page")
@@ -668,6 +672,12 @@ def keep_fresh() -> None:
                 tiles_box.html(tiles_html(now))
         if not playing or by_page:  # with single pictures, video_by_page() does this after each picture
             return
+        if (
+            phone is None
+            and "offered_at" not in st.session_state
+            and time.monotonic() - st.session_state.started_at > 6
+        ):
+            update(shown, "camera", phone_box, CAMERA_WAITS)
         if video_is_blocked():
             st.session_state.by_page = True
             st.rerun()
