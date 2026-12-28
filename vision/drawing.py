@@ -45,6 +45,18 @@ def draw(picture: np.ndarray, snapshot, region: Region, blur: bool = False) -> n
     return view
 
 
+def show_whole(picture: np.ndarray, width: int, height: int) -> np.ndarray:
+    """An upright picture, from a phone held upright, goes into the middle of a wide one. Otherwise it is cut off."""
+    own_height, own_width = picture.shape[:2]
+    if own_height <= own_width:
+        return picture
+    scaled = 2 * round(own_width * height / own_height / 2)
+    wide = np.full((height, width, 3), (51, 16, 30), np.uint8)
+    left = (width - scaled) // 2
+    wide[:, left : left + scaled] = cv2.resize(picture, (scaled, height), interpolation=cv2.INTER_AREA)
+    return wide
+
+
 def hide_heads(picture: np.ndarray, snapshot) -> np.ndarray:
     """Blur the head of everyone the model may have seen, however unsure it was.
 

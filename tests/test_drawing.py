@@ -3,7 +3,7 @@
 import numpy as np
 
 from vision.counting import SeenObject
-from vision.drawing import blur_heads, draw
+from vision.drawing import blur_heads, draw, show_whole
 from vision.pipeline import Snapshot
 from vision.regions import Region
 
@@ -60,3 +60,16 @@ def test_blur_shows_nothing_clearly_before_the_model_has_looked():
 
 def test_blur_handles_people_at_the_edge_of_the_picture():
     assert blur_heads(NOISE, [(-20.0, -30.0, 60.0, 400.0)]).shape == NOISE.shape
+
+
+def test_an_upright_phone_picture_is_shown_whole_in_a_wide_video():
+    upright = np.full((960, 540, 3), 200, np.uint8)
+    shown = show_whole(upright, 960, 540)
+    assert shown.shape == (540, 960, 3)
+    middle, edge = shown[:, 480], shown[:, 5]
+    assert (middle == 200).all() and (edge != 200).any()  # the full height in the middle, empty at the sides
+
+
+def test_a_wide_picture_is_not_touched():
+    wide = np.zeros((540, 960, 3), np.uint8)
+    assert show_whole(wide, 960, 540) is wide

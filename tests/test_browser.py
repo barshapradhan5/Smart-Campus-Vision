@@ -40,8 +40,41 @@ def webcam(tmp_path_factory):
     return path
 
 
+class PretendCable:
+    """Takes the place of Google's USB tool: a small program that reports the phones we want and logs its orders."""
+
+    def __init__(self, folder):
+        self.phones, self.log = folder / "phones.txt", folder / "log.txt"
+        self.phones.write_text("")
+        self.log.write_text("")
+        script = folder / "adb.py"
+        script.write_text(
+            "import pathlib, sys\n"
+            f"open({str(self.log)!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+            f"print('List of devices attached\\n' + pathlib.Path({str(self.phones)!r}).read_text())\n"
+        )
+        windows = sys.platform == "win32"
+        self.tool = folder / ("adb.bat" if windows else "adb")
+        start = (
+            f'@"{sys.executable}" "{script}" %*\n'
+            if windows
+            else f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n'
+        )
+        self.tool.write_text(start)
+        self.tool.chmod(0o755)
+
+    def opened_page(self):
+        found = re.findall(r"http://localhost:\d+/\?key=[\w-]+", self.log.read_text())
+        return found[-1] if found else None
+
+
 @pytest.fixture(scope="module")
-def address():
+def cable(tmp_path_factory):
+    return PretendCable(tmp_path_factory.mktemp("cable"))
+
+
+@pytest.fixture(scope="module")
+def address(cable):
     with socket.socket() as s:
         s.bind(("localhost", 0))
         port = s.getsockname()[1]
@@ -57,7 +90,11 @@ def address():
         str(port),
     ]
     server = subprocess.Popen(
-        command, cwd=ROOT, env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        command,
+        cwd=ROOT,
+        env=dict(os.environ, SCV_ADB=str(cable.tool)),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     yield f"http://localhost:{port}"
     server.terminate()
@@ -224,6 +261,45 @@ def test_experiments_page_measures_and_goes_on_to_the_next_test(page):
     # The model of the test video sees people and a bus, but no pen.
     assert wait_until(lambda: "Last result: pen: Given another name (bus)" in panel.inner_text())
     assert wait_until(lambda: "Hold up an ID card" in panel.inner_text(), seconds=5)  # the next test is ready
+    assert no_errors(page)
+
+
+def choose_camera(page, name):
+    page.get_by_test_id("stSidebar").get_by_text(name, exact=True).click()
+
+
+def test_an_android_phone_can_be_the_camera_and_the_webcam_still_works(page, cable):
+    def text():
+        return page.inner_text("body")
+
+    page.get_by_role("tab", name="Live").click()
+    if control(page, "Stop").count():
+        press(page, "Stop")
+        control(page, "Start").wait_for(timeout=10_000)
+    choose_camera(page, "Android phone")
+    time.sleep(1)
+    press(page, "Start")
+    # The page leads through the steps by itself, as soon as each one is done.
+    assert wait_until(lambda: "Connect the phone with its USB cable" in text(), seconds=15)
+    cable.phones.write_text("A1\tunauthorized\n")
+    assert wait_until(lambda: "Allow USB debugging" in text(), seconds=15)
+    cable.phones.write_text("A1\tdevice\n")
+    assert wait_until(lambda: "A page has opened on it" in text(), seconds=15)
+
+    phone = page.context.browser.new_page(viewport={"width": 390, "height": 780})  # this window plays the phone
+    phone.goto(cable.opened_page())
+    assert wait_until(lambda: count_of(page, "person") >= 3 and count_of(page, "bus") >= 1)
+    assert wait_until(lambda: re.search(r"Android phone, \d\d pictures per second", text()) is not None, seconds=10)
+    assert wait_until(lambda: "A page has opened on it" not in text(), seconds=5)  # the steps are gone
+    assert no_errors(page)
+
+    press(page, "Stop")
+    assert wait_until(lambda: "Press Start on the laptop" in phone.inner_text("#status"), seconds=10)
+    phone.close()
+    choose_camera(page, "Webcam")
+    time.sleep(1)
+    press(page, "Start")
+    assert wait_until(lambda: count_of(page, "person") >= 3)
     assert no_errors(page)
 
 

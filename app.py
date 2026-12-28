@@ -20,13 +20,14 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageOps
 from streamlit_image_coordinates import streamlit_image_coordinates
-from streamlit_webrtc import WebRtcMode, webrtc_streamer
+from streamlit_webrtc import WebRtcMode, create_video_source_track, webrtc_streamer
 
 from vision.counting import SeenObject, count_by_label
 from vision.detectors import MODELS_DIR, available_models, one_name_per_object, open_detector
-from vision.drawing import draw, hide_heads
+from vision.drawing import draw, hide_heads, show_whole
 from vision.history import ExperimentRecorder
 from vision.machine import best_for_this_computer
+from vision.phone import PhoneCamera, connect, fetch_tool
 from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker, everyone_in
 from vision.regions import Region
 from vision.settings import load_settings
@@ -58,6 +59,20 @@ TESTS = [
     ("Unknown object", "ID card", "Hold up an ID card. Cover the name, the number and the photo."),
     ("Unknown object", "marker", "Hold up a marker."),
 ]
+# What to do next, until the phone's pictures arrive. The words change by themselves as soon as a step is done.
+PHONE_STEPS = {
+    "no phone": """<b>Connect the phone with its USB cable.</b> If this text stays, USB debugging is still off:
+        <ol><li>On the phone, open <b>Settings &gt; About phone</b> and tap <b>Build number</b> seven times.
+        On a Samsung phone it is under <b>Software information</b>.</li>
+        <li>Go back to <b>Settings</b>, open <b>Developer options</b> and switch on <b>USB debugging</b>.</li>
+        <li>Unplug the cable and plug it in again. It must be a cable that also carries data.</li></ol>""",
+    "not allowed": """<b>Unlock the phone.</b> It asks "Allow USB debugging?" Tick <b>Always allow from this
+        computer</b> and tap <b>Allow</b>.""",
+    "ready": """<b>The phone is connected.</b> A page has opened on it. Tap <b>Allow</b> when it asks for the camera.
+        No page? Unlock the phone, open Chrome on it and type <b>{address}</b>""",
+    "no internet": """<b>The first time, the app needs Google's USB tool (8 MB).</b> It could not be downloaded.
+        Connect this laptop to the internet, then press <b>Stop</b> and <b>Start</b>.""",
+}
 
 st.set_page_config(page_title="Smart Campus Vision", page_icon=":material/videocam:", layout="wide")
 st.html(
@@ -77,6 +92,8 @@ st.html(
     .alert {border-left: 4px solid; border-radius: 6px; padding: .5rem .8rem; margin-bottom: .5rem;}
     .alert.left {background: #FFF4E0; border-color: #D9800B;}
     .alert.seen {background: #FDECEC; border-color: #C62828;}
+    .steps {background: #F4EFFE; border-radius: 8px; padding: .7rem 1rem; margin-bottom: .6rem;}
+    .steps ol {margin: .4rem 0 0; padding-left: 1.3rem;}
     img.camera {width: 100%; border-radius: 8px;}
     :is(.st-key-panel_start, .st-key-phone_start) label {justify-content: center; background: #7C3AED;
         border-radius: 8px; padding: .5rem 1rem; width: 100%; cursor: pointer;}
@@ -124,6 +141,24 @@ def get_worker(key: str, fps: float) -> Worker:
     return st.session_state.worker
 
 
+@st.cache_resource
+def get_phone() -> PhoneCamera:
+    """One for the whole app, because there is one phone at the cable."""
+    return PhoneCamera()
+
+
+def reach_phone(phone: PhoneCamera) -> str:
+    """Open our page on the phone, or say what is missing. See PHONE_STEPS."""
+    state = connect(phone)
+    if state == "no tool":
+        try:
+            fetch_tool()
+        except OSError:
+            return "no internet"
+        state = connect(phone)
+    return state
+
+
 def count_rows(counts: dict[str, int]) -> str:
     return "".join(f'<div class="count-row">{html.escape(n)}<b>{c}</b></div>' for n, c in counts.items())
 
@@ -167,9 +202,17 @@ with st.sidebar:
     model_key = auto_key if model_choice == "auto" else model_choice
     photo_key = SETTINGS.photo_model if model_choice == "auto" and SETTINGS.photo_model in MODELS else model_key
     worker = get_worker(model_key, auto_fps)
-    if playing != st.session_state.get("was_playing", False):  # just switched on or off: start counting afresh
+    camera = "Webcam"
+    if not IN_CLOUD:  # the cable ends at this computer, not at a server somewhere else
+        camera = st.radio(
+            "Camera", ["Webcam", "Android phone"], horizontal=True, help="The phone is connected with its USB cable."
+        )
+    phone = get_phone() if camera == "Android phone" else None
+    if phone is not None:
+        phone.wanted = playing
+    if (playing, camera) != st.session_state.get("was", (False, "Webcam")):  # switched on, off or over: count afresh
         worker.reset(listening=playing)
-        st.session_state.was_playing = playing
+        st.session_state.was = (playing, camera)
 
     if SETTINGS.model == "auto" and not playing and st.button("Test speed again", type="tertiary"):
         del st.session_state.choice
@@ -195,16 +238,30 @@ worker.options = Options(
 )
 
 
-def show_video(frame: av.VideoFrame) -> av.VideoFrame:
+def with_boxes(picture: np.ndarray) -> np.ndarray:
     """Runs for every camera frame. It only draws; the worker finds objects at its own pace."""
     current: Worker = worker
-    picture = frame.to_ndarray(format="bgr24")
     current.submit(picture)
     found = current.snapshot
     if current.options.blur_heads:  # show exactly the picture the model looked at, so no head can outrun its blur
         looked_at, found = current.last_result
         picture = picture if looked_at is None else looked_at
-    view = draw(picture, found, current.options.region, current.options.blur_heads)
+    return draw(picture, found, current.options.region, current.options.blur_heads)
+
+
+def webcam_view(frame: av.VideoFrame) -> av.VideoFrame:
+    return av.VideoFrame.from_ndarray(with_boxes(frame.to_ndarray(format="bgr24")), format="bgr24")
+
+
+def phone_view(*_) -> av.VideoFrame:
+    """The phone's pictures come through the cable, so here the video box asks for them, 30 times per second."""
+    width, height = SETTINGS.camera_width, SETTINGS.camera_height
+    picture = phone.newest() if phone is not None else None
+    if picture is None:
+        view = np.full((height, width, 3), (51, 16, 30), np.uint8)
+        cv2.putText(view, "Waiting for the phone", (40, 80), cv2.FONT_HERSHEY_SIMPLEX, 1, (255,) * 3, 2, cv2.LINE_AA)
+    else:
+        view = show_whole(with_boxes(picture), width, height)
     return av.VideoFrame.from_ndarray(view, format="bgr24")
 
 
@@ -217,29 +274,44 @@ live, photo, video, region_page, history_page, experiments = st.tabs(
 
 with live:
     if IN_CLOUD and not HAS_RELAY:
-        st.info("Live video needs a relay that is not set up here. The Photo page works without it.")
+        st.info(
+            "Live video needs a relay that is not set up here. The Photo page works without it. On a phone, open this "
+            "page in the phone's browser and choose Photo, then Camera."
+        )
     with st.container(key="phone_controls"):  # on a phone the left panel is folded away
         start_button("phone_start")
     centre, right = st.columns([3, 1], gap="medium")
+    # On one laptop, browser and app find each other without help from the internet. Skipping that
+    # step starts the video faster and lets the demo work offline. Online, the relay settings apply.
+    network = None if IN_CLOUD else {"iceServers": []}
     with centre:
-        webrtc_streamer(
-            key="camera",
-            mode=WebRtcMode.SENDRECV,
-            desired_playing_state=playing,
-            # On one laptop, browser and app find each other without help from the internet. Skipping that
-            # step starts the video faster and lets the demo work offline. Online, the relay settings apply.
-            rtc_configuration=None if IN_CLOUD else {"iceServers": []},
-            video_frame_callback=show_video,
-            media_stream_constraints={
-                "video": {
-                    "width": {"ideal": SETTINGS.camera_width},
-                    "height": {"ideal": SETTINGS.camera_height},
-                    "frameRate": {"ideal": SETTINGS.camera_fps},
+        phone_box = st.empty()
+        if phone is not None:
+            webrtc_streamer(
+                key="phone",
+                mode=WebRtcMode.RECVONLY,
+                desired_playing_state=playing,
+                rtc_configuration=network,
+                source_video_track=create_video_source_track(phone_view, key="phone_view", fps=SETTINGS.camera_fps),
+                media_stream_constraints={"video": True, "audio": False},
+            )
+        else:
+            webrtc_streamer(
+                key="camera",
+                mode=WebRtcMode.SENDRECV,
+                desired_playing_state=playing,
+                rtc_configuration=network,
+                video_frame_callback=webcam_view,
+                media_stream_constraints={
+                    "video": {
+                        "width": {"ideal": SETTINGS.camera_width},
+                        "height": {"ideal": SETTINGS.camera_height},
+                        "frameRate": {"ideal": SETTINGS.camera_fps},
+                    },
+                    "audio": False,
                 },
-                "audio": False,
-            },
-            async_processing=True,
-        )
+                async_processing=True,
+            )
 
     with right:
         st.markdown("**Object count**")
@@ -274,6 +346,8 @@ def tiles_html(now: Snapshot) -> str:
     where = "Intel graphics" if detector.device == "GPU" else "the CPU"
     speed = f", {now.latency_ms:.0f} ms per picture" if now.latency_ms else ""
     notes = [f"{detector.info.title} on {where}{speed}"]
+    if phone is not None and phone.newest() is not None:
+        notes.append(f"Android phone, {phone.rate:.0f} pictures per second")
     if now.notice:
         notes.append(now.notice)
     if now.error:
@@ -526,9 +600,13 @@ def keep_fresh() -> None:
     graphics chip. Sending only the changed numbers avoids that.
     """
     shown: dict[str, str] = {}
-    turn = 0
+    turn, state = 0, "ready"
     while True:
         now = worker.snapshot
+        if phone is not None and playing and turn % 8 == 0:  # every two seconds, until the phone's page is open
+            state = "in touch" if phone.in_touch else reach_phone(phone)
+            steps = PHONE_STEPS.get(state, "").replace("{address}", phone.address)
+            update(shown, "phone", phone_box, f'<div class="steps">{steps}</div>' if steps else "<div></div>")
         if live.open:
             update(shown, "counts", counts_box, counts_html(now))
             if turn % 4 == 0:  # once a second; also lets Streamlit end this loop when the page is closed

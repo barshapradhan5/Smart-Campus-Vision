@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phone camera</title>
+    <style>
+      body { margin: 0; padding: 12px; background: #1e1033; color: #fff; font: 16px/1.4 system-ui, sans-serif; text-align: center; }
+      h1 { font-size: 18px; margin: 4px 0; }
+      #status { min-height: 1.4em; margin: 6px 0; font-weight: 600; }
+      canvas { max-width: 100%; max-height: 62vh; border-radius: 10px; background: #000; }
+      button { min-height: 48px; margin: 10px 4px; padding: 0 18px; border: 0; border-radius: 8px; background: #7c3aed; color: #fff; font: inherit; font-weight: 600; }
+      button:focus-visible { outline: 3px solid #b79cf3; }
+      .small { color: #cfc3e6; font-size: 14px; }
+      video { position: absolute; width: 1px; height: 1px; opacity: 0; } /* not hidden: browsers stop hidden videos */
+    </style>
+  </head>
+  <body>
+    <h1>Smart Campus Vision</h1>
+    <p id="status" role="status">Opening the camera. Tap Allow when the phone asks.</p>
+    <canvas id="view" width="960" height="540"></canvas>
+    <div>
+      <button id="other">Other camera</button>
+      <button id="turn">Turn picture</button>
+    </div>
+    <p class="small">Keep this page open. The pictures go to the laptop through the cable and are not stored.</p>
+    <video playsinline muted></video>
+
+    <script>
+      const video = document.querySelector("video"), view = document.getElementById("view"), context = view.getContext("2d");
+      const pause = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
+      const say = (text) => { const line = document.getElementById("status"); if (line.textContent !== text) line.textContent = text; };
+      let facing = "environment", quarters = Number(localStorage.getItem("quarters") || 0), times = [];
+
+      async function openCamera() {
+        if (video.srcObject) video.srcObject.getTracks().forEach((track) => track.stop());
+        try {
+          video.srcObject = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+          });
+          await video.play();
+        } catch (problem) {
+          say(problem.name === "NotAllowedError"
+            ? "The camera is blocked. Tap the sign beside the address, allow the camera and load this page again."
+            : "The camera did not open: " + problem.message);
+        }
+      }
+
+      function draw() {
+        const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+        const width = 2 * Math.round((video.videoWidth * scale) / 2), height = 2 * Math.round((video.videoHeight * scale) / 2);
+        const [across, down] = quarters % 2 ? [height, width] : [width, height];
+        if (view.width !== across || view.height !== down) { view.width = across; view.height = down; }
+        context.setTransform(1, 0, 0, 1, across / 2, down / 2);
+        context.rotate((quarters * Math.PI) / 2);
+        context.drawImage(video, -width / 2, -height / 2, width, height);
+      }
+
+      async function run() {
+        await openCamera();
+        for (;;) {
+          const started = performance.now();
+          if (video.readyState < 2 || !video.videoWidth) { await pause(100); continue; }
+          draw();
+          const picture = await new Promise((done) => view.toBlob(done, "image/jpeg", 0.8));
+          let rest = 33; // at most 30 pictures per second
+          try {
+            const answer = await fetch("picture" + location.search, { method: "POST", body: picture });
+            if (answer.status === 403) { say("This page is from an earlier start. Close it and use the newest one."); return; }
+            if ((await answer.text()) === "pause") {
+              say("Connected. Press Start on the laptop.");
+              rest = 500;
+            } else {
+              times = [...times, performance.now()].slice(-30);
+              const seconds = (times[times.length - 1] - times[0]) / 1000;
+              if (times.length === 30) say(`Sending about ${Math.round(29 / seconds)} pictures per second.`);
+            }
+          } catch {
+            say("No connection to the laptop. Check the cable.");
+            times = [];
+            rest = 1000;
+          }
+          await pause(Math.max(0, rest - (performance.now() - started)));
+        }
+      }
+
+      const stayAwake = () => document.visibilityState === "visible" && navigator.wakeLock?.request("screen").catch(() => {});
+      document.addEventListener("visibilitychange", stayAwake);
+      document.getElementById("other").onclick = () => { facing = facing === "user" ? "environment" : "user"; openCamera(); };
+      document.getElementById("turn").onclick = () => { quarters = (quarters + 1) % 4; localStorage.setItem("quarters", quarters); };
+      stayAwake();
+      run();
+    </script>
+  </body>
+</html>

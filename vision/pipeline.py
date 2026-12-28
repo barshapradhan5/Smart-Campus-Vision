@@ -182,7 +182,7 @@ class Worker:
     def submit(self, picture: np.ndarray) -> None:
         """Hand over a new picture. Any older picture still waiting is replaced."""
         with self._lock:
-            if not self.listening:
+            if not self.listening or picture is self.last_picture:  # a slow camera shows one picture twice
                 return
             self.last_picture = picture
             self._pictures_in += 1
