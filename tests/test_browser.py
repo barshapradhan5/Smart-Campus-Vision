@@ -211,6 +211,22 @@ def test_region_page_takes_a_picture_to_draw_on(page):
     assert no_errors(page)
 
 
+def test_experiments_page_measures_and_goes_on_to_the_next_test(page):
+    if control(page, "Start").count():
+        press(page, "Start")
+    page.get_by_role("tab", name="Experiments").click()
+    panel = page.get_by_role("tabpanel", name="Experiments")
+    panel.get_by_role("combobox").first.click()
+    page.get_by_role("option", name="Unknown object: pen").click()
+    panel.locator("img.camera").wait_for(timeout=15_000)  # the camera picture, to hold the object right
+    time.sleep(1)
+    panel.get_by_role("button", name="Record 10 seconds").click()
+    # The model of the test video sees people and a bus, but no pen.
+    assert wait_until(lambda: "Last result: pen: Given another name (bus)" in panel.inner_text())
+    assert wait_until(lambda: "Hold up an ID card" in panel.inner_text(), seconds=5)  # the next test is ready
+    assert no_errors(page)
+
+
 def test_on_a_phone_the_camera_can_be_started_without_opening_the_menu(page, address):
     if control(page, "Stop").count():
         press(page, "Stop")  # one camera, one page at a time

@@ -1,0 +1,11 @@
+{
+  "title": "YOLO26s + campus list",
+  "family": "pair",
+  "parts": [
+    "campus81_s",
+    "campus_list"
+  ],
+  "labels": [],
+  "found": 48.9,
+  "auto": false
+}

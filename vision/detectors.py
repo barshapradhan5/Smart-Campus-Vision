@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from functools import lru_cache
 from pathlib import Path
@@ -32,6 +33,27 @@ COCO80 = (
     "cell phone,microwave,oven,toaster,sink,refrigerator,book,clock,vase,scissors,teddy bear,hair drier,toothbrush"
 ).split(",")
 
+# When two models work together (class Pair), the first one is believed about these everyday objects...
+TRUSTED = set(
+    "person,chair,laptop,mouse,keyboard,cell phone,book,clock,tv,scissors,backpack,handbag,umbrella,bottle,cup,remote,"
+    "banana,apple,bicycle,car,motorcycle,bus,truck,bench,dog,cat,bird,id card".split(",")
+)
+# ...except for the mistakes we measured: it takes an ID card for a book, a calculator for a remote, and so on.
+TAKEN_FOR = {
+    "id card": {"book"},
+    "calculator": {"remote", "cell phone", "keyboard"},
+    "wallet": {"cell phone", "book"},
+    "projector": {"remote", "tv"},
+    "whiteboard": {"tv"},
+    "fire extinguisher": {"bottle"},
+}
+# It has no word for a pen, so it calls most pens one of these. On a campus, a pen is far more likely.
+PENS, CALLED_INSTEAD = (
+    {"pen", "marker", "pencil"},
+    {"toothbrush", "knife", "baseball bat", "airplane", "surfboard", "skis"},
+)
+SECOND_LOOK_EVERY = 4  # in a video, the second model looks at every fourth picture, which spares the graphics chip
+
 # RF-DETR uses the original COCO numbering, which has gaps (there is no object 12, 26, 29...).
 _GAPS = {12, 26, 29, 30, 45, 66, 68, 69, 71, 83}
 _FROM_COCO91 = {original: i for i, original in enumerate(n for n in range(1, 91) if n not in _GAPS)}
@@ -43,24 +65,28 @@ class ModelInfo:
 
     key: str
     title: str
-    family: str  # "yolo" or "rfdetr"
+    family: str  # "yolo", "rfdetr", or "pair" for two models that work together
     labels: tuple[str, ...]
     found: float  # share of objects found in our accuracy test; used to rank models
     auto: bool = True  # may the app choose this model by itself?
     replaces: str | None = None  # an own-trained model takes the place of the one it grew from
     limits: dict[str, float] = field(default_factory=dict)  # objects that need a stricter limit than the slider
+    parts: tuple[str, ...] = ()  # for a pair: the everyday model and the model that adds names
+    whole: tuple[str, ...] = ()  # names for which a box inside another box shows only a part of the same thing
 
     @classmethod
     def load(cls, folder: Path) -> ModelInfo:
         data = json.loads((folder / "info.json").read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}  # a file from a newer version may hold more; that must not stop the app
-        return cls(key=folder.name, **{k: v for k, v in data.items() if k in known} | {"labels": tuple(data["labels"])})
+        lists = {name: tuple(data.get(name, ())) for name in ("labels", "parts", "whole")}
+        return cls(key=folder.name, **{k: v for k, v in data.items() if k in known} | lists)
 
 
 def available_models(models_dir: Path = MODELS_DIR) -> dict[str, ModelInfo]:
     """Every converted model on this computer, most accurate first."""
-    infos = [ModelInfo.load(p.parent) for p in models_dir.glob("*/info.json") if (p.parent / "model.xml").exists()]
-    return {i.key: i for i in sorted(infos, key=lambda i: (-i.found, i.key))}
+    infos = [ModelInfo.load(p.parent) for p in models_dir.glob("*/info.json")]
+    ready = [i for i in infos if all((models_dir / key / "model.xml").exists() for key in i.parts or (i.key,))]
+    return {i.key: i for i in sorted(ready, key=lambda i: (-i.found, i.key))}
 
 
 @lru_cache(maxsize=1)
@@ -165,7 +191,7 @@ class Detector:
             request = self._request(shape)
             request.infer({0: tensor})
             found = decode_yolo(np.array(request.get_output_tensor(0).data[0]), scale, pad, min_score)
-            return above_own_limit(found, self.labels, self.info.limits)
+            return join_parts(above_own_limit(found, self.labels, self.info.limits), self.labels, self.info.whole)
 
     def _detect_rfdetr(self, picture: np.ndarray, width: int, height: int, min_score: float) -> sv.Detections:
         side = 512  # RF-DETR Small always looks at a 512 x 512 picture
@@ -182,12 +208,101 @@ class Detector:
         return self.labels[int(class_id)]
 
 
+class Pair:
+    """Two models that work together: one is good at everyday objects, the other knows more names.
+
+    For the rest of the app this behaves like one model.
+    """
+
+    def __init__(self, info: ModelInfo | None, everyday: Detector, campus: Detector) -> None:
+        self.info, self.everyday, self.campus, self.device = info, everyday, campus, everyday.device
+        new = [n for n in campus.labels if n not in COCO80]  # its other names are the first model's job
+        self.labels = (*everyday.labels, *(n for n in new if n not in everyday.labels))
+        self._number = {i: self.labels.index(n) for i, n in enumerate(campus.labels) if n in new}
+
+    def label(self, class_id: int) -> str:
+        return self.labels[int(class_id)]
+
+    def detect(self, picture: np.ndarray, min_score: float = SCORE_FLOOR) -> sv.Detections:
+        """For a single photo: both models look at it."""
+        return self._together(self.everyday.detect(picture, min_score), self._new_names(picture, min_score))
+
+    def follow(self) -> Callable[[np.ndarray, float], sv.Detections]:
+        """For one video: like `detect`, but the second model's last answer is used again for the next pictures."""
+        turn, size, more = 0, None, sv.Detections.empty()
+
+        def detect(picture: np.ndarray, min_score: float = SCORE_FLOOR) -> sv.Detections:
+            nonlocal turn, size, more
+            found = self.everyday.detect(picture, min_score)
+            if turn % SECOND_LOOK_EVERY == 0 or size != picture.shape[:2]:
+                more, size = self._new_names(picture, min_score), picture.shape[:2]
+            turn += 1
+            return self._together(found, more)
+
+        return detect
+
+    def _new_names(self, picture: np.ndarray, min_score: float) -> sv.Detections:
+        more = self.campus.detect(picture, min_score)
+        if len(more):
+            more = more[np.isin(more.class_id, list(self._number))]
+        if len(more):
+            more.class_id = np.array([self._number[int(c)] for c in more.class_id])
+        return more
+
+    def _together(self, found: sv.Detections, more: sv.Detections) -> sv.Detections:
+        """One name per place. Who is believed depends on what each model is good at, not only on the score."""
+        if not len(found) or not len(more):
+            return found if len(found) else more
+        same_place = np.argwhere(sv.box_iou_batch(found.xyxy, more.xyxy) >= 0.5).tolist()
+        scores = more.confidence.copy()  # a copy, because `more` is used again for the next pictures
+        keep_found, keep_more = np.ones(len(found), bool), np.ones(len(more), bool)
+        for f, m in same_place:
+            first, second = self.label(found.class_id[f]), self.label(more.class_id[m])
+            sure = found.confidence[f]
+            if second in PENS and first in CALLED_INSTEAD and more.confidence[m] >= 0.35:
+                scores[m] = max(scores[m], sure)  # both saw a thin thing; only the second model can name it
+            elif sure >= more.confidence[m] or (sure >= 0.25 and first in TRUSTED - TAKEN_FOR.get(second, set())):
+                keep_more[m] = False
+        for f, m in same_place:
+            keep_found[f] &= not keep_more[m]
+        more = sv.Detections(xyxy=more.xyxy, confidence=scores, class_id=more.class_id)
+        return sv.Detections.merge([found[keep_found], more[keep_more]])
+
+
 def above_own_limit(found: sv.Detections, labels: tuple[str, ...], limits: dict[str, float]) -> sv.Detections:
     """A newly trained object is reported too easily, so it has to be surer than the others to be shown."""
     if not limits or not len(found):
         return found
     needed = np.array([limits.get(labels[c], 0.0) for c in found.class_id])
     return found[found.confidence >= needed]
+
+
+def join_parts(found: sv.Detections, labels: tuple[str, ...], whole: tuple[str, ...]) -> sv.Detections:
+    """Held close, one pen gets a box around all of it and another around a part of it. That is one pen, not two.
+
+    Only for names in `whole`. A small bottle in front of a large one is also a box in a box, but two bottles.
+    """
+    if not whole or len(found) < 2:
+        return found
+    left, top, right, bottom = found.xyxy.T
+    area, scores, names = (right - left) * (bottom - top), found.confidence.copy(), found.class_id.copy()
+    kind = np.array(["pen" if labels[c] in PENS else labels[c] for c in found.class_id])  # pen or marker? one thing
+    fit = sv.box_iou_batch(found.xyxy, found.xyxy)
+    keep = np.ones(len(found), bool)
+    for big in np.argsort(-area):
+        if not keep[big] or labels[names[big]] not in whole:
+            continue
+        width = np.clip(np.minimum(right, right[big]) - np.maximum(left, left[big]), 0, None)
+        height = np.clip(np.minimum(bottom, bottom[big]) - np.maximum(top, top[big]), 0, None)
+        inside = keep & (kind == kind[big]) & (area < area[big]) & (width * height >= 0.6 * area)
+        parts = np.flatnonzero(inside & (scores >= 0.5 * scores[big]))  # weaker ones are no evidence for anything
+        heap = len(parts) > 1 and fit[np.ix_(parts, parts)].min() < 0.1  # separate things, and one box around them all
+        if heap or (len(parts) and scores[big] < 0.6 * scores[parts].max()):
+            keep[big] = False
+        elif inside.any():
+            surest = max([big, *np.flatnonzero(inside)], key=lambda i: scores[i])
+            scores[big], names[big], keep[inside] = scores[surest], names[surest], False
+    return sv.Detections(xyxy=found.xyxy, confidence=scores, class_id=names)[keep]
 
 
 def one_name_per_object(found: sv.Detections) -> sv.Detections:
@@ -197,8 +312,11 @@ def one_name_per_object(found: sv.Detections) -> sv.Detections:
     return found.with_nms(0.6).with_nms(0.7, class_agnostic=True)
 
 
-def open_detector(key: str, device: str = "GPU", threads: int | None = None) -> Detector:
+def open_detector(key: str, device: str = "GPU", threads: int | None = None) -> Detector | Pair:
     """Open a model on Intel graphics if possible, otherwise on the CPU. Check `.device` for the result."""
+    info = ModelInfo.load(MODELS_DIR / key)
+    if info.parts:
+        return Pair(info, *(open_detector(part, device, threads) for part in info.parts))
     blank = np.zeros((720, 1280, 3), np.uint8)
     for option in dict.fromkeys([device, "CPU"]):
         try:

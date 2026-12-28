@@ -32,7 +32,7 @@ streamlit run app.py
 | Video file | Counts objects in a short clip |
 | Region | Click the corners of a desk or area so only objects inside it count |
 | History | Counts over time as a chart and a CSV file |
-| Experiments | Records 10 seconds and reports how often an object was found |
+| Experiments | Leads through the 13 tests of the workshop's entry form, 10 seconds each, and answers in its words |
 
 ## How it works
 
@@ -40,8 +40,10 @@ streamlit run app.py
 webcam -> newest picture -> crop to region -> model -> track -> steady counts -> dashboard
 ```
 
-- **The model can be changed at any time.** YOLO26s is the default. With `model: auto` in `config.yaml` the app
-  times each model on your computer and keeps the most accurate one that can follow live video.
+- **Two models share the work.** YOLO26s names everyday objects. The campus list (YOLOE-11s) adds what YOLO26s has no
+  word for: pens, markers, calculators and 16 more. It looks at every fourth picture, which spares the graphics chip.
+- **The model can be changed at any time**, in the left panel. With `model: auto` in `config.yaml` the app times each
+  model on your computer and keeps the most accurate one that can follow live video.
 - **One thing, one name.** If the model hesitates between "dog" and "cat", the object is counted once.
 - **It uses Intel graphics.** No NVIDIA card is needed. OpenVINO runs the model on the graphics chip built
   into most Intel laptops, and falls back to the CPU.
@@ -56,9 +58,28 @@ The same models on a real desk: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 | Model | Objects found | Overlapped objects found | Time per picture |
 |---|---|---|---|
 | YOLO11n (the guide's model) | 40.8% | 26.0% | 13 ms |
-| **YOLO26s** (default) | 49.1% | 33.7% | 16 ms |
+| YOLO11s | 48.0% | 33.9% | 16 ms |
+| YOLO26s | 49.1% | 33.7% | 16 ms |
+| **YOLO26s + campus list** (default) | 48.9% | 33.5% | 25 ms |
 | YOLO26m | 53.1% | 40.4% | 22 ms |
 | RF-DETR Small (for photos) | 57.5% | 46.8% | 75 ms |
+
+## Pens, markers and ID cards
+
+The guide asks what happens with an object the model does not know. This table shows it, on photos that were not used
+for training, with the slider at 0.50:
+
+| Model | Pen | Marker (5 photos only) | ID card |
+|---|---|---|---|
+| YOLO11n, YOLO11s, YOLO26s | 0%, called toothbrush or knife | 0% | 0%, called book |
+| Open Images (601 types) | 55% | 0%, called pen | 0% |
+| **YOLO26s + campus list** (default) | 68% | 60% | 100% of 200 |
+
+YOLOE compares what it sees with word vectors: 512 numbers that stand for a word such as "pen". It drew correct boxes
+around pens but called them "toothbrush". So the boxes were right and the names were wrong.
+[`training/campus_words.py`](training/campus_words.py) keeps the whole model frozen and learns only better word vectors
+from about 2,000 photos. That takes a few minutes on a laptop without an NVIDIA card
+([details](docs/MODEL_CARD.md#the-campus-list)).
 
 ## An 81st object
 
@@ -94,4 +115,7 @@ Also used: [RF-DETR](https://github.com/roboflow/rf-detr) (Apache-2.0), [OpenVIN
 (Apache-2.0), [supervision](https://github.com/roboflow/supervision) (MIT), [trackers](https://github.com/roboflow/trackers)
 (Apache-2.0), [streamlit-webrtc](https://github.com/whitphx/streamlit-webrtc) (MIT).
 Training cards: [MIDV-2020](https://arxiv.org/abs/2107.00396) mock documents (CC BY-SA 2.5), faces by
-[Generated Photos](https://generated.photos). Test photos: [COCO](https://cocodataset.org) (labels CC BY 4.0).
+[Generated Photos](https://generated.photos). Photos and labels for tests and word vectors:
+[COCO](https://cocodataset.org) and [LVIS](https://www.lvisdataset.org) (labels CC BY 4.0),
+[Open Images](https://storage.googleapis.com/openimages/web/index.html) (labels CC BY 4.0) and Wikimedia Commons
+([list with licences](training/marker_photos.json)). [YOLOE](https://docs.ultralytics.com/models/yoloe/) by Ultralytics (AGPL-3.0).

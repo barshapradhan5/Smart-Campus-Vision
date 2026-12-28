@@ -12,6 +12,7 @@ from vision.detectors import (
     decode_rfdetr,
     decode_yolo,
     input_shape_for,
+    join_parts,
     letterbox,
 )
 
@@ -32,6 +33,45 @@ def test_an_object_with_a_limit_of_its_own_must_be_surer_than_the_others():
     found = sv.Detections(xyxy=boxes, confidence=np.array([0.6, 0.8, 0.6]), class_id=np.array([1, 1, 0]))
     kept = above_own_limit(found, ("bottle", "id card"), {"id card": 0.7})
     assert kept.class_id.tolist() == [1, 0] and kept.confidence.tolist() == [0.8, 0.6]
+
+
+def boxes(*rows):
+    """rows: (name number, score, left, top, right, bottom)"""
+    table = np.array(rows, np.float32)
+    return sv.Detections(xyxy=table[:, 2:], confidence=table[:, 1], class_id=table[:, 0].astype(int))
+
+
+def test_a_pen_and_a_part_of_the_same_pen_are_one_pen():
+    found = boxes((1, 0.86, 0, 0, 367, 293), (1, 0.90, 0, 100, 273, 291), (1, 0.66, 90, 10, 367, 200))
+    joined = join_parts(found, ("bottle", "pen"), ("pen",))
+    assert joined.xyxy.tolist() == [[0, 0, 367, 293]]  # the box around the whole pen...
+    assert joined.confidence.tolist() == [np.float32(0.90)]  # ...with the best score
+
+
+def test_a_pen_of_which_a_part_looks_like_a_marker_is_one_thing_under_the_surer_name():
+    found = boxes((0, 0.7, 0, 0, 300, 200), (1, 0.8, 20, 20, 200, 150))
+    joined = join_parts(found, ("marker", "pen"), ("marker", "pen"))
+    assert joined.class_id.tolist() == [1] and joined.xyxy.tolist() == [[0, 0, 300, 200]]
+
+
+def test_a_poor_guess_around_a_pen_gives_way_to_the_good_one():
+    found = boxes((1, 0.2, 0, 0, 400, 300), (1, 0.9, 50, 50, 250, 150))
+    assert join_parts(found, ("bottle", "pen"), ("pen",)).confidence.tolist() == [np.float32(0.9)]
+
+
+def test_a_box_around_a_heap_of_pens_gives_way_to_the_single_pens():
+    found = boxes((1, 0.8, 0, 0, 300, 100), (1, 0.7, 0, 0, 90, 100), (1, 0.75, 200, 0, 290, 100))
+    assert join_parts(found, ("bottle", "pen"), ("pen",)).confidence.tolist() == [np.float32(0.7), np.float32(0.75)]
+
+
+def test_two_pens_side_by_side_stay_two():
+    found = boxes((1, 0.9, 0, 0, 200, 100), (1, 0.8, 60, 60, 260, 160))
+    assert len(join_parts(found, ("bottle", "pen"), ("pen",))) == 2
+
+
+def test_a_small_bottle_in_front_of_a_large_one_is_not_swallowed():
+    found = boxes((0, 0.9, 0, 0, 200, 400), (0, 0.8, 50, 200, 120, 390))
+    assert len(join_parts(found, ("bottle", "pen"), ("pen",))) == 2
 
 
 def test_a_model_file_from_a_newer_version_does_not_stop_the_app(tmp_path):

@@ -1,0 +1,595 @@
+{
+ "note": "Sorted by eye. open_images: [photo, number of the 'Pen' box] that shows a marker, or is unclear. commons: Wikimedia Commons photos; boxes are left, top, right, bottom as shares of the photo.",
+ "open_images": {
+  "marker": [
+   [
+    "029812026e42c5d7",
+    0
+   ],
+   [
+    "488924fdbe266aa7",
+    0
+   ],
+   [
+    "488924fdbe266aa7",
+    1
+   ],
+   [
+    "488924fdbe266aa7",
+    2
+   ],
+   [
+    "488924fdbe266aa7",
+    3
+   ],
+   [
+    "488924fdbe266aa7",
+    4
+   ],
+   [
+    "488924fdbe266aa7",
+    5
+   ],
+   [
+    "992dbd4d2d826a4d",
+    0
+   ],
+   [
+    "992dbd4d2d826a4d",
+    1
+   ],
+   [
+    "bb653cb8203a2e34",
+    0
+   ],
+   [
+    "bb653cb8203a2e34",
+    1
+   ],
+   [
+    "bb653cb8203a2e34",
+    2
+   ],
+   [
+    "bb653cb8203a2e34",
+    3
+   ],
+   [
+    "bb653cb8203a2e34",
+    4
+   ],
+   [
+    "bb653cb8203a2e34",
+    5
+   ],
+   [
+    "bb653cb8203a2e34",
+    6
+   ],
+   [
+    "bb653cb8203a2e34",
+    7
+   ],
+   [
+    "bb653cb8203a2e34",
+    8
+   ],
+   [
+    "cc1f74bfe9432c50",
+    0
+   ]
+  ],
+  "unclear": [
+   [
+    "23cc9f1315824855",
+    0
+   ],
+   [
+    "3a0dfb4122db1272",
+    0
+   ],
+   [
+    "3a0dfb4122db1272",
+    1
+   ],
+   [
+    "3a0dfb4122db1272",
+    2
+   ],
+   [
+    "3a0dfb4122db1272",
+    3
+   ],
+   [
+    "3a0dfb4122db1272",
+    4
+   ],
+   [
+    "3a0dfb4122db1272",
+    5
+   ],
+   [
+    "3a0dfb4122db1272",
+    6
+   ],
+   [
+    "3a0dfb4122db1272",
+    7
+   ],
+   [
+    "54ff2279789dcd93",
+    0
+   ],
+   [
+    "54ff2279789dcd93",
+    1
+   ],
+   [
+    "6891d798737dbea3",
+    0
+   ],
+   [
+    "8aff2a862afc52be",
+    0
+   ],
+   [
+    "b77694ab55b45319",
+    0
+   ],
+   [
+    "c4922f96ebdd8901",
+    2
+   ],
+   [
+    "fb7f0946b7233b31",
+    0
+   ]
+  ]
+ },
+ "commons": [
+  {
+   "file": "marker_011.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Marker_Pen_G-201.jpg/960px-Marker_Pen_G-201.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Marker_Pen_G-201.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.0703,
+      0.2749,
+      0.925,
+      0.5022
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_012.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Hora_de_estudio.jpg/960px-Hora_de_estudio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Hora_de_estudio.jpg",
+   "licence": "CC0",
+   "boxes": {
+    "marker": [
+     [
+      0.2925,
+      0.3545,
+      0.5955,
+      0.9997
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_014.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Sharpie_highlighter_on_a_table.jpg/960px-Sharpie_highlighter_on_a_table.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Sharpie_highlighter_on_a_table.jpg",
+   "licence": "CC0",
+   "boxes": {
+    "marker": [
+     [
+      0.1898,
+      0.3888,
+      0.9258,
+      0.6299
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_016.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Crayola_Purple_Marker.jpg/960px-Crayola_Purple_Marker.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Crayola_Purple_Marker.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.0266,
+      0.1067,
+      0.8562,
+      0.8494
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_020.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Stabilo_Sortiment.jpeg/960px-Stabilo_Sortiment.jpeg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Stabilo_Sortiment.jpeg",
+   "licence": "CC BY-SA 3.0",
+   "boxes": {
+    "marker": [
+     [
+      0.7732,
+      0.3246,
+      0.8174,
+      0.7541
+     ],
+     [
+      0.5301,
+      0.324,
+      0.5684,
+      0.7597
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_021.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Edding_Flipchart_Marker.jpg/960px-Edding_Flipchart_Marker.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Edding_Flipchart_Marker.jpg",
+   "licence": "CC BY 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.1367,
+      0.6283,
+      0.8716,
+      0.7592
+     ],
+     [
+      0.1328,
+      0.383,
+      0.8016,
+      0.4451
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_022.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Expo_markers_1_2018-11-21.jpg/960px-Expo_markers_1_2018-11-21.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Expo_markers_1_2018-11-21.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.2302,
+      0.7414,
+      0.9,
+      0.8398
+     ],
+     [
+      0.1016,
+      0.3085,
+      0.8516,
+      0.3915
+     ],
+     [
+      0.2328,
+      0.6426,
+      0.8891,
+      0.7402
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_027.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Polish_20220120_123419099.jpg/960px-Polish_20220120_123419099.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Polish_20220120_123419099.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.7314,
+      0.4678,
+      0.9998,
+      0.9914
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_040.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/For_God_so_loved_the_world.jpg/960px-For_God_so_loved_the_world.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:For_God_so_loved_the_world.jpg",
+   "licence": "CC0",
+   "boxes": {
+    "marker": [
+     [
+      0.7408,
+      0.3347,
+      0.9998,
+      0.899
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_041.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Highlighters_under_UV_light.jpg/960px-Highlighters_under_UV_light.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Highlighters_under_UV_light.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.242,
+      0.4969,
+      0.8127,
+      0.6441
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_043.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Writing_on_the_whiteboard.jpg/960px-Writing_on_the_whiteboard.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Writing_on_the_whiteboard.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.492,
+      0.1,
+      0.8205,
+      0.5958
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_046.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/HK_stationery_Artline_517_whiteboard_markers_pen_blue_Sept-2012.JPG/960px-HK_stationery_Artline_517_whiteboard_markers_pen_blue_Sept-2012.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:HK_stationery_Artline_517_whiteboard_markers_pen_blue_Sept-2012.JPG",
+   "licence": "CC BY-SA 3.0",
+   "boxes": {
+    "marker": [
+     [
+      0.1195,
+      0.2542,
+      0.9484,
+      0.8802
+     ],
+     [
+      0.068,
+      0.0885,
+      0.8109,
+      0.6479
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_051.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Highmark.jpg/960px-Highmark.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Highmark.jpg",
+   "licence": "Public domain",
+   "boxes": {
+    "marker": [
+     [
+      0.4402,
+      0.0635,
+      0.5387,
+      0.8031
+     ],
+     [
+      0.5826,
+      0.0615,
+      0.683,
+      0.799
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_058.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Circa_2025_Berol_by_Paper_Mate_Colour_Broad_light_brown_felt_tip_marker_pen.jpg/960px-Circa_2025_Berol_by_Paper_Mate_Colour_Broad_light_brown_felt_tip_marker_pen.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Circa_2025_Berol_by_Paper_Mate_Colour_Broad_light_brown_felt_tip_marker_pen.jpg",
+   "licence": "CC BY 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.2219,
+      0.325,
+      0.9484,
+      0.7182
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_059.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Blue_Expo_Marker_1_2017-05-13.jpg/960px-Blue_Expo_Marker_1_2017-05-13.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Blue_Expo_Marker_1_2017-05-13.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.1222,
+      0.4297,
+      0.7789,
+      0.5749
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_064.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Sharpie_Rainbow_%2854371994948%29.jpg/960px-Sharpie_Rainbow_%2854371994948%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Sharpie_Rainbow_(54371994948).jpg",
+   "licence": "CC BY 2.0",
+   "boxes": {
+    "marker": [
+     [
+      0.299,
+      0.4633,
+      0.3361,
+      0.8609
+     ],
+     [
+      0.5105,
+      0.1754,
+      0.5965,
+      0.7598
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_065.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/RGB_%282890548430%29.jpg/960px-RGB_%282890548430%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:RGB_(2890548430).jpg",
+   "licence": "CC BY-SA 2.0",
+   "boxes": {
+    "marker": [
+     [
+      0.1771,
+      0.2992,
+      0.4253,
+      0.3681
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_067.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/BIC_Brite_Liner_highlighter%2C_orange.jpg/960px-BIC_Brite_Liner_highlighter%2C_orange.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:BIC_Brite_Liner_highlighter,_orange.jpg",
+   "licence": "CC0",
+   "boxes": {
+    "marker": [
+     [
+      0.0109,
+      0.0728,
+      0.9844,
+      0.8928
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_073.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Goldsilversharpie.jpg/960px-Goldsilversharpie.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Goldsilversharpie.jpg",
+   "licence": "Public domain",
+   "boxes": {
+    "marker": [
+     [
+      0.3894,
+      0.0042,
+      0.5544,
+      0.9115
+     ],
+     [
+      0.5303,
+      0.0,
+      0.7291,
+      0.8896
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_075.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/In_the_office_in_yellow_and_blue.jpg/960px-In_the_office_in_yellow_and_blue.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:In_the_office_in_yellow_and_blue.jpg",
+   "licence": "CC BY 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.0569,
+      0.1014,
+      0.3438,
+      0.4078
+     ],
+     [
+      0.557,
+      0.6345,
+      0.8008,
+      0.8197
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_078.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Centropen.JPG/960px-Centropen.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Centropen.JPG",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.3492,
+      0.0707,
+      0.8469,
+      0.4824
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_079.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Dry-erase_markers.jpg/960px-Dry-erase_markers.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Dry-erase_markers.jpg",
+   "licence": "CC BY-SA 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.426,
+      0.2734,
+      0.6344,
+      0.968
+     ],
+     [
+      0.2191,
+      0.2445,
+      0.4309,
+      0.9391
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_082.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Eddingstifte.jpg/960px-Eddingstifte.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Eddingstifte.jpg",
+   "licence": "Public domain",
+   "boxes": {
+    "marker": [
+     [
+      0.1131,
+      0.5815,
+      0.7494,
+      0.8102
+     ]
+    ]
+   }
+  },
+  {
+   "file": "marker_085.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Stabilo_Textmarker.jpg/960px-Stabilo_Textmarker.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "page": "https://commons.wikimedia.org/wiki/File:Stabilo_Textmarker.jpg",
+   "licence": "CC BY 4.0",
+   "boxes": {
+    "marker": [
+     [
+      0.0595,
+      0.4094,
+      0.2822,
+      0.9664
+     ]
+    ]
+   }
+  }
+ ]
+}

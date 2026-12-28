@@ -2,7 +2,7 @@
 
 import pytest
 
-from vision.detectors import MODELS_DIR
+from vision.detectors import available_models
 from vision.settings import load_settings
 
 
@@ -10,7 +10,7 @@ from vision.settings import load_settings
 def test_the_chosen_models_are_part_of_the_project(profile):
     settings = load_settings(profile)
     for model in (settings.model, settings.photo_model):
-        assert model in (None, "auto") or (MODELS_DIR / model / "model.xml").exists()
+        assert model in (None, "auto") or model in available_models()  # a pair counts only with both of its models
 
 
 def test_cloud_settings_use_a_small_model_and_few_threads():

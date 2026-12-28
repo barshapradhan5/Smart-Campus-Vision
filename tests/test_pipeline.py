@@ -9,7 +9,7 @@ import supervision as sv
 from fake_scene import ColourDetector, scene
 
 from vision.detectors import COCO80
-from vision.pipeline import Options, Pipeline, Worker
+from vision.pipeline import Options, Pipeline, Snapshot, Worker
 from vision.regions import Region
 
 FPS = 10
@@ -268,3 +268,15 @@ def test_worker_switches_to_the_backup_model_when_the_first_keeps_failing():
     worker.stop()
     assert snapshot.counts == {"bottle": 1} and snapshot.error is None
     assert "graphics driver lost" in snapshot.notice
+
+
+def test_the_time_per_picture_is_an_average_because_a_second_model_looks_only_sometimes():
+    worker = Worker(ColourDetector())
+    times = iter([20.0, 20.0, 50.0])
+    worker.pipeline.process = lambda picture, now, options: Snapshot(latency_ms=next(times))
+    for done in (1, 2, 3):
+        worker.submit(scene())
+        while worker.snapshot.pictures_done < done:
+            time.sleep(0.01)
+    assert worker.snapshot.latency_ms == 30
+    worker.stop()

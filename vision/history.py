@@ -37,6 +37,16 @@ class History:
         recent = sorted(counts.get(label, 0) for _, counts in list(self._rows)[-seconds:])
         return recent[len(recent) // 2] if recent else 0
 
+    def seen(self, seconds: int = 3) -> list[str]:
+        """Names counted for at least this long, the most frequent first. Shorter sightings are often mistakes."""
+        times = Counter(label for _, counts in self._rows for label, count in counts.items() if count)
+        return [label for label, seen_for in times.most_common() if seen_for >= seconds]
+
+
+# The workshop's entry form accepts exactly these words: found, taken for something else, not found.
+FORM_WORDS = {"Unknown object": ("Named correctly", "Given another name", "Ignored")}
+OTHER_WORDS = ("Detected correctly", "Wrong name", "Not detected")
+
 
 class ExperimentRecorder:
     """Turns "it seemed to work at 3 m" into numbers for the guide's experiment table."""
@@ -72,4 +82,15 @@ class ExperimentRecorder:
             "found_percent": round(100 * len(found) / len(self._scores), 1) if self._scores else 0.0,
             "average_confidence": round(sum(found) / len(found), 2) if found else None,
             "seen_as": self._other_names.most_common(1)[0][0] if self._other_names else None,
+            "answer": self._answer(len(found)),
         }
+
+    def _answer(self, found: int) -> str:
+        """What to tick in the entry form. The more frequent outcome wins, so one odd picture does not matter."""
+        if self.experiment == "Confidence":  # only somebody who knows what is on the desk can count wrong boxes
+            return "Judge by eye"
+        correct, other_name, nothing = FORM_WORDS.get(self.experiment, OTHER_WORDS)
+        if 2 * found > len(self._scores):
+            return correct
+        name, times = self._other_names.most_common(1)[0] if self._other_names else ("", 0)
+        return f"{other_name} ({name})" if 2 * times > len(self._scores) else nothing

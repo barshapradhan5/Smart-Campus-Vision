@@ -67,16 +67,19 @@ def load_truth(labels: dict[str, list]) -> dict[str, dict]:
 
 def evaluate(key: str, truth: dict[str, dict]) -> dict:
     detector = open_detector(key)
+    # Models with their own word list are compared by name: only names that COCO has too can be checked.
+    coco = np.array([COCO80.index(n) if n in COCO80 else -1 for n in detector.labels])
     answers = []  # (score, photo, matched object or -1)
     for name, real in truth.items():
         found = detector.detect(cv2.imread(str(PHOTOS / f"{name}.jpg")))
+        kinds = coco[found.class_id] if len(found) else []
         used: set[int] = set()
         for i in np.argsort(-found.confidence) if len(found) else []:
-            if found.class_id[i] not in CAMPUS:
+            if kinds[i] not in CAMPUS:
                 continue
             match = -1
             if len(real["boxes"]):
-                same = overlaps(found.xyxy[i : i + 1], real["boxes"])[0][0] * (real["classes"] == found.class_id[i])
+                same = overlaps(found.xyxy[i : i + 1], real["boxes"])[0][0] * (real["classes"] == kinds[i])
                 same[list(used)] = 0
                 if same.max() >= 0.5:
                     match = int(same.argmax())

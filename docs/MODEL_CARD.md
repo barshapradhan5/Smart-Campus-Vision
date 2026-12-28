@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Finding and counting everyday objects in classrooms and offices, live |
 | Not for | Identifying people, or any decision about people or safety without a person checking |
-| Models | YOLO11n, YOLO26n/s/m (Ultralytics, AGPL-3.0); RF-DETR Small (Roboflow, Apache-2.0) |
-| Trained on | COCO 2017, 80 object types, by the model authors |
+| Models | YOLO11n/s, YOLO26n/s/m, YOLOE-11s, YOLOv8s Open Images (Ultralytics, AGPL-3.0); RF-DETR Small (Roboflow, Apache-2.0) |
+| Trained on | COCO 2017 with 80 object types (YOLOE and Open Images: larger collections), by the model authors |
 | Changes made here | YOLO26 models stored in 8 bits, tuned on 300 COCO training photos |
 
 ## The 81st object: ID card
@@ -41,6 +41,38 @@ Scores by Ultralytics on Google Colab (NVIDIA L4), before the conversion to 8 bi
 - **Why not YOLO26m?** It found the most cards, but in a picture from our own room it called a phone an ID card (0.87).
 - **The first 80 objects did not get worse:** YOLO26s gave 236 detections on 38 photos, and all 236 were still there
   after the ID card was added.
+
+## The campus list
+
+YOLOE-11s finds objects by comparing them with words. It gets 47 names here: 28 everyday objects and 19 more, such as
+pen, marker, ID card, calculator, projector and whiteboard.
+
+- **Method:** the model is frozen. Only the 47 word vectors (512 numbers each) are learned, starting from the original
+  words. A pull towards the original word keeps names with few examples from drifting away.
+- **Photos:** 1,427 from COCO and LVIS, 101 close-ups of pens from Open Images, 24 of markers from Wikimedia Commons and
+  500 with mock ID cards. Open Images calls markers "pen"; those were sorted out by eye.
+- **One thing, one name:** where one object is, all other names count as wrong. Without this rule 98% of the ID cards were
+  shown as "book", because nothing had told the model that a card is not a book.
+- **Scores:** lowered per name until at most 5 of 100 desk photos without the object show it at 0.50.
+
+| Shown under the right name at slider 0.50 | Original words | Learned words | With YOLO26s (default) |
+|---|---|---|---|
+| ID card, 200 photos of two new designs | 3% * | 94% | 100% |
+| Pen, 31 new close-up photos | 6% * | 74% | 68% |
+| Marker, 5 new close-up photos | not measured | 60% | 60% |
+
+\* Per object and at lower scores, so if anything too generous.
+
+**How the two models are combined.** YOLO26s is believed about everyday objects, even when the campus list is surer: in
+a picture of our own desk the campus list called a steel bottle a marker with 0.63, while YOLO26s said bottle with 0.47.
+The campus list may only correct mistakes that were measured, such as "book" for an ID card or "knife" for a pen.
+
+**What it gets wrong**
+
+- A real knife or toothbrush may be called a pen. The campus list says so for 39% of knives and 28% of toothbrushes.
+  Choose **YOLO26s (fast)** where these matter.
+- One pen held close is counted as exactly one in 62% of 88 photos; before partial boxes were joined it was 31%.
+- Some settings were compared on the same test photos, so results on your own objects may be a little lower.
 
 ## Known limits
 

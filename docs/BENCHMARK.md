@@ -13,6 +13,10 @@ Intel i7-1355U with Iris Xe graphics, plugged in, 1280 x 720 picture, from readi
 | Model | Device | Time per picture |
 |---|---|---|
 | YOLO11n | Intel graphics | 13 ms |
+| YOLO11s | Intel graphics | 16 ms |
+| Campus list (YOLOE-11s) | Intel graphics | 16 ms |
+| YOLO26s + campus list, live average | Intel graphics | 25 ms |
+| Open Images (YOLOv8s, 601 types) | Intel graphics | 25 ms |
 | YOLO26s, 8-bit | Intel graphics | 16 ms |
 | YOLO26m, 8-bit | Intel graphics | 22 ms |
 | YOLO26m, full precision | Intel graphics | 32 ms |
@@ -50,18 +54,25 @@ average. "Overlapped" means at least half of the object's box lies under another
 | Model | Found | Overlapped | Small | Slider at that point |
 |---|---|---|---|---|
 | YOLO11n | 40.8% | 26.0% | 10.8% | 0.37 |
+| YOLO11s | 48.0% | 33.9% | 17.1% | 0.40 |
 | YOLO26n, 8-bit | 41.3% | 25.2% | 11.0% | 0.33 |
 | YOLO26s, 8-bit | 49.1% | 33.7% | 17.5% | 0.40 |
 | YOLO26m, 8-bit | 53.1% | 40.4% | 23.1% | 0.44 |
 | YOLO26m, full precision | 53.8% | 40.7% | 23.2% | 0.44 |
 | RF-DETR Small | 57.5% | 46.8% | 25.7% | 0.46 |
+| YOLO26s + campus list | 48.9% | 33.5% | 17.0% | 0.41 |
+| Campus list alone | 36.0% | 22.0% | 7.3% | 0.71 |
+| Open Images | 29.0% | 17.8% | 3.6% | 0.18 |
 
 8-bit storage costs YOLO26m 0.7 points and makes it 31% faster, so the app uses it.
 
 ## Decisions these numbers led to
 
 - **Not YOLO11n:** it misses about 6 in 10 objects in these photos.
-- **Not two models at once:** merging YOLO26m with RF-DETR Small found 54.3%, less than RF-DETR Small alone.
+- **Two models only where they complete each other:** merging YOLO26m with RF-DETR Small, which know the same 80 names,
+  found 54.3%, less than RF-DETR Small alone. The campus list is different: it adds names YOLO26s does not have. Pens go
+  from 0% to 68% and ID cards from 0% to 100%, while everyday objects stay the same (48.9% against 49.1%).
+- **The second model looks at every fourth picture:** 25 ms per picture on average instead of 39 ms, still 30 per second.
 - **Region crops get a 25% margin:** a tight crop cut objects at the edge and raised more false alarms.
 - **No timed page refresh:** Streamlit's built-in timer (`st.fragment` with `run_every`) cut detection from 30 to
   about 10 pictures per second, because redrawing the page and running the model share one graphics chip. The

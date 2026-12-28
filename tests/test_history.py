@@ -76,3 +76,34 @@ def test_experiment_says_what_an_unknown_object_was_mistaken_for():
     recorder.add(0.0, {"person": 0.9, "toothbrush": 0.6})
     recorder.add(0.1, {"person": 0.9, "toothbrush": 0.5, "knife": 0.3})
     assert recorder.result()["seen_as"] == "toothbrush"
+
+
+def answer_for(experiment, target, frames):
+    recorder = ExperimentRecorder(experiment, "any", target, seconds=9, min_score=0.5)
+    for i, scores in enumerate(frames):
+        recorder.add(i * 0.1, scores)
+    return recorder.result()["answer"]
+
+
+def test_the_result_uses_the_words_of_the_entry_form():
+    bottle, vase, nothing = {"bottle": 0.9}, {"person": 0.9, "vase": 0.8}, {"person": 0.9}
+    assert answer_for("Distance", "bottle", [bottle, bottle, vase]) == "Detected correctly"
+    assert answer_for("Distance", "bottle", [vase, vase, bottle]) == "Wrong name (vase)"
+    assert answer_for("Distance", "bottle", [nothing, nothing, vase]) == "Not detected"
+
+
+def test_an_unknown_object_has_words_of_its_own():
+    assert answer_for("Unknown object", "pen", [{"pen": 0.8}] * 3) == "Named correctly"
+    assert answer_for("Unknown object", "pen", [{"toothbrush": 0.8}] * 3) == "Given another name (toothbrush)"
+    assert answer_for("Unknown object", "pen", [{}] * 3) == "Ignored"
+
+
+def test_only_a_person_can_say_how_many_boxes_are_wrong():
+    assert answer_for("Confidence", "bottle", [{"bottle": 0.9}]) == "Judge by eye"
+
+
+def test_a_name_that_flashed_up_for_a_moment_does_not_count_as_seen():
+    history = History()
+    for second in range(6):
+        history.add(T0 + timedelta(seconds=second), {"laptop": 1, "cup": int(second > 1), "vase": int(second == 3)})
+    assert history.seen(seconds=3) == ["laptop", "cup"]

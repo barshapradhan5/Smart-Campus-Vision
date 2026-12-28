@@ -1,7 +1,7 @@
 # Every adjustable number in one place. "laptop" is used on your computer, "cloud" on Streamlit Cloud.
 
 laptop:
-  model: yolo26s         # named our test objects best; "auto" times the models and takes the most accurate that keeps up
+  model: yolo26s_campus  # YOLO26s for everyday objects, the campus list for pens, markers and more; "auto" times the models
   photo_model: null      # null = the same model as for live video
   device: GPU            # Intel graphics; the app falls back to the CPU by itself
   threads: null
@@ -15,7 +15,7 @@ laptop:
 
 cloud:
   model: yolo26n
-  photo_model: yolo26s   # a photo is not in a hurry, so the stronger model has time for it
+  photo_model: yolo26s_campus  # a photo is not in a hurry, so the stronger models have time for it
   device: CPU            # the free server has no graphics chip
   threads: 2
   camera_width: 640

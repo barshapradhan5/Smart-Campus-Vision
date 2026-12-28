@@ -6,9 +6,11 @@ Start it with:  streamlit run app.py
 
 from __future__ import annotations
 
+import base64
 import html
 import os
 import time
+from dataclasses import replace
 
 import altair as alt
 import av
@@ -39,15 +41,23 @@ HAS_RELAY = bool(os.environ.get("CLOUDFLARE_TURN_KEY_ID"))
 DEFAULT_NAME = "Automatic" if SETTINGS.model == "auto" else "Default"
 # Chart colours in a fixed order that people with colour blindness can also tell apart.
 CHART_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-# The guide's experiment table (section 6).
-EXPERIMENTS = {
-    "Confidence": ["0.25", "0.50", "0.75"],
-    "Lighting": ["bright room", "lights off"],
-    "Distance": ["0.5 m", "1 m", "3 m"],
-    "Overlap": ["fully visible", "half hidden"],
-    "Angle": ["upright", "upside down", "side on"],
-    "Unknown object": ["pen", "ID card", "whiteboard marker"],
-}
+# The guide's experiment table (section 6), in the order of the workshop's entry form.
+COUNT_WRONG = "Put all your objects in view. Count the boxes with a wrong name, and the objects without a box."
+TESTS = [
+    ("Confidence", "0.25", COUNT_WRONG),
+    ("Confidence", "0.50", COUNT_WRONG),
+    ("Confidence", "0.75", COUNT_WRONG),
+    ("Lighting", "bright room", "Switch the lights on and hold up the object."),
+    ("Lighting", "lights off", "Switch the lights off and hold up the object."),
+    ("Distance", "0.5 m", "Hold the object half a metre from the camera."),
+    ("Distance", "1 m", "Hold the object one metre from the camera."),
+    ("Distance", "3 m", "Hold the object three metres from the camera."),
+    ("Overlap", "half hidden", "Cover half of the object with something else."),
+    ("Angle", "upside down or side on", "Turn the object upside down or on its side."),
+    ("Unknown object", "pen", "Hold up a pen."),
+    ("Unknown object", "ID card", "Hold up an ID card. Cover the name, the number and the photo."),
+    ("Unknown object", "marker", "Hold up a marker."),
+]
 
 st.set_page_config(page_title="Smart Campus Vision", page_icon=":material/videocam:", layout="wide")
 st.html(
@@ -67,6 +77,7 @@ st.html(
     .alert {border-left: 4px solid; border-radius: 6px; padding: .5rem .8rem; margin-bottom: .5rem;}
     .alert.left {background: #FFF4E0; border-color: #D9800B;}
     .alert.seen {background: #FDECEC; border-color: #C62828;}
+    img.camera {width: 100%; border-radius: 8px;}
     :is(.st-key-panel_start, .st-key-phone_start) label {justify-content: center; background: #7C3AED;
         border-radius: 8px; padding: .5rem 1rem; width: 100%; cursor: pointer;}
     :is(.st-key-panel_start, .st-key-phone_start) label:hover {background: #6D28D9;}
@@ -415,28 +426,70 @@ def draw_history() -> None:
             st.dataframe(table.iloc[::-1], width="stretch")
 
 
+def camera_html() -> str:
+    """The picture the model looked at last, for pages that do not show the live video."""
+    picture, found = worker.last_result
+    if picture is None:
+        return '<div class="note">Waiting for the camera...</div>'
+    view = draw(picture, found, region, blur)
+    small = cv2.resize(view, (640, round(640 * view.shape[0] / view.shape[1])), interpolation=cv2.INTER_AREA)
+    data = base64.b64encode(cv2.imencode(".jpg", small)[1]).decode()
+    return f'<img class="camera" alt="Camera picture with boxes" src="data:image/jpeg;base64,{data}">'
+
+
+def record(experiment: str, condition: str, target: str) -> dict:
+    """Watch the object for ten seconds and return what was measured."""
+    worker.recorder = recorder = ExperimentRecorder(experiment, condition, target, 10, worker.options.min_score)
+    bar, started = st.progress(0.0), time.monotonic()
+    while not recorder.finished and time.monotonic() - started < 15:
+        bar.progress(min(1.0, (time.monotonic() - started) / 10), "Recording. Keep the object in view.")
+        camera_box.html(camera_html())
+        time.sleep(0.4)
+    worker.recorder = None
+    return recorder.result()
+
+
 if experiments.open:
     with experiments:
-        st.caption("Fills in the experiment table from the guide with measured numbers. Change one thing at a time.")
+        st.caption("Measures the guide's experiment table and answers in the words of the entry form.")
         results: list[dict] = st.session_state.setdefault("results", [])
-        first, second, third, fourth = st.columns(4, vertical_alignment="bottom")
-        experiment = first.selectbox("Experiment", list(EXPERIMENTS))
-        condition = second.selectbox("Condition", EXPERIMENTS[experiment])
-        target = third.selectbox("Object to look for", labels, index=labels.index("bottle"))
-        if fourth.button("Record 10 seconds", type="primary", width="stretch", disabled=not playing):
-            needed = float(condition) if experiment == "Confidence" else slider
-            worker.recorder = recorder = ExperimentRecorder(experiment, condition, target, 10, needed)
-            bar, started = st.progress(0.0, "Recording. Keep the object in view."), time.monotonic()
-            while not recorder.finished and time.monotonic() - started < 15:
-                time.sleep(0.2)
-                bar.progress(min(1.0, (time.monotonic() - started) / 10), "Recording. Keep the object in view.")
-            worker.recorder = None
-            bar.empty()
-            results.append(recorder.result())
-        if not playing:
-            st.info("Start the camera first.")
+        if "test" not in st.session_state:  # Streamlit forgets a choice while another page is open
+            st.session_state.test = st.session_state.get("at_test", 0)
+        first, second, third = st.columns([2, 1, 1], vertical_alignment="bottom")
+        number = first.selectbox(
+            "Test", range(len(TESTS)), format_func=lambda i: f"{i + 1}. {TESTS[i][0]}: {TESTS[i][1]}", key="test"
+        )
+        st.session_state.at_test = number
+        experiment, condition, what_to_do = TESTS[number]
+        if experiment == "Unknown object":
+            target = condition.lower()
+            second.selectbox("Object to look for", [target], disabled=True)
+        else:
+            target = second.selectbox("Object to look for", labels, index=labels.index("bottle"))
+        if experiment == "Confidence":  # try this setting without touching the slider
+            worker.options = replace(worker.options, min_score=float(condition))
+        start_recording = third.button("Record 10 seconds", type="primary", width="stretch", disabled=not playing)
+        left, side = st.columns([1, 1], gap="medium")
+        side.markdown(f"**Now:** {what_to_do}" if playing else "**Now:** press Start in the left panel.")
+        camera_box = left.empty()
+        if start_recording:
+            with side:
+                results.append(record(experiment, condition, target))
+            st.session_state.at_test = min(number + 1, len(TESTS) - 1)  # go on with the next test
+            del st.session_state["test"]
+            st.rerun()
         if results:
-            frame = pd.DataFrame(results)
+            last = results[-1]
+            tested = (
+                last["condition"]
+                if last["experiment"] == "Unknown object"
+                else f"{last['condition']}, {last['object']}"
+            )
+            side.markdown(f"**Last result:** {tested}: {last['answer']}")
+            frame = pd.DataFrame(results)[
+                ["experiment", "condition", "object", "answer", "found_percent", "average_confidence", "seen_as"]
+                + ["slider", "frames"]
+            ]
             strength = frame["average_confidence"]
             frame["average_confidence"] = [f"{v:.2f}" if pd.notna(v) else "not found" for v in strength]
             st.dataframe(
@@ -444,12 +497,15 @@ if experiments.open:
                 hide_index=True,
                 width="stretch",
                 column_config={
+                    "answer": "entry form",
                     "found_percent": st.column_config.NumberColumn("found in", format="%.0f%% of frames"),
                     "average_confidence": "average confidence",
                     "seen_as": "also seen as",
                 },
             )
             st.download_button("Download table", frame.to_csv(index=False), "experiments.csv", "text/csv")
+        if seen := worker.history.seen():
+            st.caption(f"Counted for at least 3 seconds since the start: {', '.join(seen)}.")
 
 
 # ---------------------------------------------------------------- keep the numbers fresh
@@ -477,6 +533,9 @@ def keep_fresh() -> None:
             update(shown, "counts", counts_box, counts_html(now))
             if turn % 4 == 0:  # once a second; also lets Streamlit end this loop when the page is closed
                 update(shown, "tiles", tiles_box, tiles_html(now), force=True)
+        elif experiments.open and playing:
+            if turn % 2 == 0:
+                camera_box.html(camera_html())
         elif turn % 20 == 0:
             if history_page.open:
                 draw_history()

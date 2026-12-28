@@ -19,7 +19,7 @@ import numpy as np
 from trackers import ByteTrackTracker
 
 from vision.counting import Box, SeenObject, StableCounter, Track, count_by_label
-from vision.detectors import SCORE_FLOOR, one_name_per_object
+from vision.detectors import SCORE_FLOOR, Pair, one_name_per_object
 from vision.events import LeftBehind, LeftBehindMonitor, ObjectAlert
 from vision.history import ExperimentRecorder, History
 from vision.regions import Region
@@ -76,6 +76,7 @@ class Pipeline:
 
     def reset(self) -> None:
         """Forget everything, as if the camera had just been switched on."""
+        self._detect = self.detector.follow() if isinstance(self.detector, Pair) else self.detector.detect
         self._tracker = ByteTrackTracker(
             lost_track_buffer=TRACK_MEMORY,
             frame_rate=max(1.0, self._fps),
@@ -91,7 +92,7 @@ class Pipeline:
         started = time.perf_counter()
         height, width = picture.shape[:2]
         x1, y1, x2, y2 = options.region.crop_box(width, height)
-        found = self.detector.detect(picture[y1:y2, x1:x2], SCORE_FLOOR)
+        found = self._detect(picture[y1:y2, x1:x2], SCORE_FLOOR)
         if len(found):
             found.xyxy = found.xyxy + np.array([x1, y1, x1, y1], np.float32)
         person_boxes = everyone_in(found, self.detector)
@@ -165,6 +166,7 @@ class Worker:
         self._notice: str | None = None
         self._pictures_in = self._pictures_done = self._failures = 0
         self._finish_times: deque[float] = deque(maxlen=30)
+        self._work_times: deque[float] = deque(maxlen=12)
 
     @property
     def snapshot(self) -> Snapshot:
@@ -197,6 +199,7 @@ class Worker:
             self.last_picture = self._looked_at = None
             self._snapshot = Snapshot(notice=self._notice)
             self._finish_times.clear()
+            self._work_times.clear()
 
     def stop(self) -> None:
         self._stopping = True
@@ -224,6 +227,7 @@ class Worker:
         now = time.monotonic()
         result = self.pipeline.process(picture, now, self.options)
         self._finish_times.append(time.monotonic())
+        self._work_times.append(result.latency_ms)
         span = self._finish_times[-1] - self._finish_times[0]
         fps = (len(self._finish_times) - 1) / span if span > 0 else 0.0
         with self._lock:
@@ -231,7 +235,10 @@ class Worker:
                 return
             self._pictures_done += 1
             self._looked_at = picture
-            self._snapshot = replace(result, fps=fps, notice=self._notice)
+            average = sum(self._work_times) / len(
+                self._work_times
+            )  # with two models, every fourth picture takes longer
+            self._snapshot = replace(result, fps=fps, latency_ms=average, notice=self._notice)
         self.history.add(datetime.now(), result.counts)
         if self.recorder is not None:
             self.recorder.add(now, result.best_scores)
