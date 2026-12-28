@@ -8,7 +8,8 @@ import supervision as sv
 
 import vision.detectors as detectors
 from vision.detectors import COCO80, SCORE_FLOOR, Pair, available_models
-from vision.pipeline import everyone_in
+from vision.pipeline import Options, Pipeline, everyone_in
+from vision.regions import Region
 
 HERE, NEARLY_HERE, ELSEWHERE = (100, 100, 300, 160), (105, 100, 300, 165), (400, 100, 500, 300)
 
@@ -127,3 +128,13 @@ def test_a_pair_is_offered_only_when_both_of_its_models_are_there(tmp_path, monk
     model("two")
     (tmp_path / "two" / "model.xml").touch()
     assert set(available_models(tmp_path)) == {"one", "two", "both"}
+
+
+def test_the_second_models_stored_answer_does_not_wander_when_only_a_region_is_watched():
+    both = pair([], [("pen", 0.9, HERE)])
+    pipeline = Pipeline(both, fps=10)
+    lower_right = Options(region=Region(((0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0))))
+    picture = np.zeros((400, 640, 3), np.uint8)
+    results = [pipeline.process(picture, i / 10, lower_right) for i in range(8)]
+    places = {result.objects[0].box for result in results if result.objects}
+    assert len(places) == 1  # nothing moved in front of the camera

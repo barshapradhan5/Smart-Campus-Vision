@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field, fields
 from functools import lru_cache
 from pathlib import Path
@@ -255,10 +256,10 @@ class Pair:
 
     def _together(self, found: sv.Detections, more: sv.Detections) -> sv.Detections:
         """One name per place. Who is believed depends on what each model is good at, not only on the score."""
+        more = deepcopy(more)  # it is used again for the next pictures, and the caller may move the boxes
         if not len(found) or not len(more):
             return found if len(found) else more
         same_place = np.argwhere(sv.box_iou_batch(found.xyxy, more.xyxy) >= 0.5).tolist()
-        scores = more.confidence.copy()  # a copy, because `more` is used again for the next pictures
         keep_found, keep_more = np.ones(len(found), bool), np.ones(len(more), bool)
         for f, m in same_place:
             first, second = self.label(found.class_id[f]), self.label(more.class_id[m])
@@ -266,7 +267,9 @@ class Pair:
             if "person" in (first, second):
                 continue  # never dropped here: "Blur heads" has to know about everyone, however faintly seen
             if second in PENS and first in CALLED_INSTEAD and more.confidence[m] >= 0.35:
-                scores[m] = max(scores[m], sure)  # both saw a thin thing; only the second model can name it
+                more.confidence[m] = max(
+                    more.confidence[m], sure
+                )  # both saw a thin thing; only the second model can name it
             elif sure >= more.confidence[m] or (sure >= 0.25 and first in TRUSTED - TAKEN_FOR.get(second, set())):
                 keep_more[m] = False
         for f, m in same_place:
@@ -274,7 +277,6 @@ class Pair:
                 self.label(found.class_id[f]),
                 self.label(more.class_id[m]),
             )
-        more = sv.Detections(xyxy=more.xyxy, confidence=scores, class_id=more.class_id)
         return sv.Detections.merge([found[keep_found], more[keep_more]])
 
 
