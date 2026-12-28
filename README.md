@@ -74,7 +74,7 @@ for training, with the slider at 0.50:
 |---|---|---|---|
 | YOLO11n, YOLO11s, YOLO26s | 0%, called toothbrush or knife | 0% | 0%, called book |
 | Open Images (601 types) | 55% | 0%, called pen | 0% |
-| **YOLO26s + campus list** (default) | 68% | 60% | 100% of 200 |
+| **YOLO26s + campus list** (default) | 71% | 60% | 100% of 200 |
 
 YOLOE compares what it sees with word vectors: 512 numbers that stand for a word such as "pen". It drew correct boxes
 around pens but called them "toothbrush". So the boxes were right and the names were wrong.

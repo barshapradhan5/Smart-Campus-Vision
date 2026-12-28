@@ -58,14 +58,15 @@ pen, marker, ID card, calculator, projector and whiteboard.
 | Shown under the right name at slider 0.50 | Original words | Learned words | With YOLO26s (default) |
 |---|---|---|---|
 | ID card, 200 photos of two new designs | 3% * | 94% | 100% |
-| Pen, 31 new close-up photos | 6% * | 74% | 68% |
+| Pen, 31 new close-up photos | 6% * | 74% | 71% |
 | Marker, 5 new close-up photos | not measured | 60% | 60% |
 
 \* Per object and at lower scores, so if anything too generous.
 
-**How the two models are combined.** YOLO26s is believed about everyday objects, even when the campus list is surer: in
-a picture of our own desk the campus list called a steel bottle a marker with 0.63, while YOLO26s said bottle with 0.47.
-The campus list may only correct mistakes that were measured, such as "book" for an ID card or "knife" for a pen.
+**How the two models are combined.** YOLO26s gets a head start of 0.3 on everyday objects: in a picture of our own desk
+the campus list called a steel bottle a marker with 0.63, while YOLO26s said bottle with 0.47. Bottle wins. A head start
+is not a veto: a weak guess such as "cell phone" with 0.36 cannot block a pen with 0.86. There is no head start for
+mistakes that were measured, such as "book" for an ID card or "knife" for a pen.
 
 **What it gets wrong**
 

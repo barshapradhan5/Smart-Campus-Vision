@@ -71,7 +71,7 @@ average. "Overlapped" means at least half of the object's box lies under another
 - **Not YOLO11n:** it misses about 6 in 10 objects in these photos.
 - **Two models only where they complete each other:** merging YOLO26m with RF-DETR Small, which know the same 80 names,
   found 54.3%, less than RF-DETR Small alone. The campus list is different: it adds names YOLO26s does not have. Pens go
-  from 0% to 68% and ID cards from 0% to 100%, while everyday objects stay the same (48.9% against 49.1%).
+  from 0% to 71% and ID cards from 0% to 100%, while everyday objects stay the same (48.9% against 49.1%).
 - **The second model looks at every fourth picture:** 25 ms per picture on average instead of 39 ms, still 30 per second.
 - **Region crops get a 25% margin:** a tight crop cut objects at the edge and raised more false alarms.
 - **No timed page refresh:** Streamlit's built-in timer (`st.fragment` with `run_every`) cut detection from 30 to

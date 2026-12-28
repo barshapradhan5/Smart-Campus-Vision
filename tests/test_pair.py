@@ -70,9 +70,13 @@ def test_a_steel_bottle_is_not_renamed_to_marker_even_if_that_claim_is_surer():
     assert names(pair([("bottle", 0.47, HERE)], [("marker", 0.63, NEARLY_HERE)])) == ["bottle"]
 
 
+def test_a_weak_everyday_guess_cannot_block_a_very_sure_pen():
+    assert names(pair([("cell phone", 0.36, HERE)], [("pen", 0.86, NEARLY_HERE)])) == ["pen"]
+
+
 def test_an_id_card_may_replace_the_book_it_was_taken_for_but_a_phone_stays_a_phone():
     assert names(pair([("book", 0.5, HERE)], [("id card", 0.8, NEARLY_HERE)])) == ["id card"]
-    assert names(pair([("cell phone", 0.5, HERE)], [("id card", 0.8, NEARLY_HERE)])) == ["cell phone"]
+    assert names(pair([("cell phone", 0.5, HERE)], [("id card", 0.7, NEARLY_HERE)])) == ["cell phone"]
 
 
 def test_a_very_weak_everyday_claim_does_not_block_a_pen():

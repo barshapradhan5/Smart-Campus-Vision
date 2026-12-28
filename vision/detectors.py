@@ -39,6 +39,7 @@ TRUSTED = set(
     "person,chair,laptop,mouse,keyboard,cell phone,book,clock,tv,scissors,backpack,handbag,umbrella,bottle,cup,remote,"
     "banana,apple,bicycle,car,motorcycle,bus,truck,bench,dog,cat,bird,id card".split(",")
 )
+HEAD_START = 0.3  # ...by adding this to its score, so a weak guess cannot block a very sure second model...
 # ...except for the mistakes we measured: it takes an ID card for a book, a calculator for a remote, and so on.
 TAKEN_FOR = {
     "id card": {"book"},
@@ -270,7 +271,7 @@ class Pair:
                 more.confidence[m] = max(
                     more.confidence[m], sure
                 )  # both saw a thin thing; only the second model can name it
-            elif sure >= more.confidence[m] or (sure >= 0.25 and first in TRUSTED - TAKEN_FOR.get(second, set())):
+            elif sure + (HEAD_START if first in TRUSTED - TAKEN_FOR.get(second, set()) else 0) >= more.confidence[m]:
                 keep_more[m] = False
         for f, m in same_place:
             keep_found[f] &= not keep_more[m] or "person" in (
