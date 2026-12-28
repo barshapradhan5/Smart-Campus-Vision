@@ -155,6 +155,7 @@ class Worker:
         self.recorder: ExperimentRecorder | None = None
         self.options = Options()
         self.listening = True
+        self.heard_at = time.monotonic()  # when the camera last sent something
         self.last_picture: np.ndarray | None = None
         self._looked_at: np.ndarray | None = None
         self._make_backup = make_backup
@@ -181,6 +182,7 @@ class Worker:
 
     def submit(self, picture: np.ndarray) -> None:
         """Hand over a new picture. Any older picture still waiting is replaced."""
+        self.heard_at = time.monotonic()
         with self._lock:
             if not self.listening or picture is self.last_picture:  # a slow camera shows one picture twice
                 return

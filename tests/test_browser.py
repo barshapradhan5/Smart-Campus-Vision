@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -73,8 +74,9 @@ def cable(tmp_path_factory):
     return PretendCable(tmp_path_factory.mktemp("cable"))
 
 
-@pytest.fixture(scope="module")
-def address(cable):
+@contextmanager
+def serve(script, **settings):
+    """Runs the app on a free port of this computer."""
     with socket.socket() as s:
         s.bind(("localhost", 0))
         port = s.getsockname()[1]
@@ -83,7 +85,7 @@ def address(cable):
         "-m",
         "streamlit",
         "run",
-        "app.py",
+        script,
         "--server.headless",
         "true",
         "--server.port",
@@ -92,36 +94,44 @@ def address(cable):
     server = subprocess.Popen(
         command,
         cwd=ROOT,
-        env=dict(os.environ, SCV_ADB=str(cable.tool)),
+        env=dict(os.environ, **settings),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    yield f"http://localhost:{port}"
-    server.terminate()
-    server.wait(timeout=10)
+    try:
+        yield f"http://localhost:{port}"
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
+@pytest.fixture(scope="module")
+def address(cable):
+    with serve("app.py", SCV_ADB=str(cable.tool)) as address:
+        yield address
+
+
+def open_app(chrome, webcam, address, *more):
+    """A new Chrome window with the test video as its camera, and the app in it."""
+    camera = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
+    browser = chrome.launch(channel="chrome", args=[*camera, f"--use-file-for-fake-video-capture={webcam}", *more])
+    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+    for _ in range(60):
+        try:
+            page.goto(address)
+            break
+        except sync_api.Error:
+            time.sleep(0.5)
+    control(page, "Start").wait_for(timeout=90_000)
+    return page
 
 
 @pytest.fixture(scope="module")
 def page(webcam, address):
     with sync_api.sync_playwright() as p:
-        browser = p.chromium.launch(
-            channel="chrome",
-            args=[
-                "--use-fake-ui-for-media-stream",
-                "--use-fake-device-for-media-stream",
-                f"--use-file-for-fake-video-capture={webcam}",
-            ],
-        )
-        page = browser.new_page(viewport={"width": 1440, "height": 1000})
-        for _ in range(60):
-            try:
-                page.goto(address)
-                break
-            except sync_api.Error:
-                time.sleep(0.5)
-        control(page, "Start").wait_for(timeout=90_000)
+        page = open_app(p.chromium, webcam, address)
         yield page
-        browser.close()
+        page.context.browser.close()
 
 
 def count_of(page, label):
@@ -314,3 +324,32 @@ def test_on_a_phone_the_camera_can_be_started_without_opening_the_menu(page, add
         phone.screenshot(path=str(ROOT / "data" / "phone.png"))
     phone.close()
     assert found
+
+
+def test_online_the_video_also_arrives_where_the_network_blocks_it(page, webcam):
+    """Many offices and some mobile networks let no direct video through. This browser does not either."""
+    if control(page, "Stop").count():
+        press(page, "Stop")
+    blocked = "--webrtc-ip-handling-policy=disable_non_proxied_udp"
+
+    def camera_text():
+        return "".join(f.inner_text("body") for f in visitor.frames if "page_camera" in f.url)
+
+    with serve("deploy/streamlit_app.py", SCV_PROFILE="cloud") as online:
+        visitor = open_app(page.context.browser.browser_type, webcam, online, blocked)
+        try:
+            press(visitor, "Start")
+            assert wait_until(lambda: count_of(visitor, "person") >= 3 and count_of(visitor, "bus") >= 1, seconds=40)
+            assert wait_until(lambda: re.search(r"single pictures, about \d+ per second", camera_text()), seconds=15)
+            for name in ("Photo", "Region", "History", "Experiments", "Live"):  # the pictures go on behind them
+                visitor.get_by_role("tab", name=name).click()
+                time.sleep(1.5)
+                assert no_errors(visitor), name
+            assert count_of(visitor, "person") >= 3
+            press(visitor, "Stop")
+            assert wait_until(lambda: count_of(visitor, "person") == 0 and not camera_text(), seconds=5)
+            press(visitor, "Start")  # from now on it does not try the blocked way again
+            assert wait_until(lambda: count_of(visitor, "person") >= 3, seconds=8)
+            assert no_errors(visitor)
+        finally:
+            visitor.context.browser.close()

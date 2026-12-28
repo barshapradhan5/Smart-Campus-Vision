@@ -202,6 +202,15 @@ def test_worker_skips_old_pictures_so_delay_never_builds_up():
     assert snapshot.pictures_done < 20
 
 
+def test_worker_knows_when_the_last_picture_arrived():
+    worker = Worker(ColourDetector(), fps=FPS)
+    before = worker.heard_at
+    time.sleep(0.02)
+    worker.submit(scene(BOTTLE_A))
+    assert worker.heard_at > before
+    worker.stop()
+
+
 def test_worker_survives_one_bad_picture():
     class Hiccup(ColourDetector):
         calls = 0

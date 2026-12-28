@@ -33,7 +33,10 @@ The dashboard uses the laptop's webcam. If it is missing or poor, choose **Andro
    switch it on.
 2. Tap **Allow** when the phone asks about USB debugging, and again when it asks for the camera.
 
-No Wi-Fi is needed, and no app on the phone. The pictures go through the cable to this laptop only and are not stored.
+Online it is simpler: open the [public page](https://smart-campus-vision-barsha.streamlit.app) in the phone's browser and
+press **Start**. It uses the camera on the back of the phone.
+
+With the cable, no Wi-Fi is needed, and no app on the phone. The pictures go through the cable to this laptop only and are not stored.
 The first time, the app downloads Google's USB tool (8 MB). Switch USB debugging off again when you are done.
 
 ## What it does
@@ -41,7 +44,7 @@ The first time, the app downloads Google's USB tool (8 MB). Switch USB debugging
 | Page | Use |
 |---|---|
 | Live | Boxes, names, scores, counts, frame rate, room use, left-behind and chosen-object alerts |
-| Photo | The same for one picture; also the backup when live video cannot connect |
+| Photo | The same for one picture, from a file or the camera |
 | Video file | Counts objects in a short clip |
 | Region | Click the corners of a desk or area so only objects inside it count |
 | History | Counts over time as a chart and a CSV file |
@@ -61,6 +64,9 @@ webcam or phone -> newest picture -> crop to region -> model -> track -> steady 
 - **It uses Intel graphics.** No NVIDIA card is needed. OpenVINO runs the model on the graphics chip built
   into most Intel laptops, and falls back to the CPU.
 - **Counts stay steady.** An object that is briefly hidden keeps its number and its count.
+- **Live video also works where a network blocks it.** Online, the page first tries direct video. Many offices let none
+  through, so after ten seconds the page sends up to ten single pictures per second instead. Try it by adding
+  `?video=page` to the address.
 - **It never falls behind.** If the model is busy, older pictures are skipped.
 
 ## Models

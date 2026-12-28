@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Camera</title>
+    <style>
+      body { margin: 0; color: #5a4b78; font: 14px/1.4 "Source Sans", system-ui, sans-serif; }
+      #view { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #1e1033; }
+      #line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+      button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #7c3aed; color: #fff; font: inherit; font-weight: 600; white-space: nowrap; }
+      button:focus-visible { outline: 3px solid #b79cf3; }
+      [hidden] { display: none; }
+      video { position: absolute; width: 1px; height: 1px; opacity: 0; } /* not hidden: browsers stop hidden videos */
+    </style>
+  </head>
+  <body>
+    <canvas id="view" width="640" height="360" role="img" aria-label="Camera picture with boxes"></canvas>
+    <div id="line">
+      <span id="status" role="status">Opening the camera. Allow it when the browser asks.</span>
+      <button id="other" hidden>Other camera</button>
+    </div>
+    <video playsinline muted></video>
+
+    <script>
+      const LONGEST = 640, PAUSE = 100, WAITING = 4; // pixels, milliseconds, pictures on their way at the same time
+      const video = document.querySelector("video"), view = document.getElementById("view"), other = document.getElementById("other");
+      const small = document.createElement("canvas"), smallContext = small.getContext("2d", { willReadFrequently: true });
+      const viewContext = view.getContext("2d", { willReadFrequently: true });
+      const pause = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
+      const say = (text) => { const line = document.getElementById("status"); if (line.textContent !== text) line.textContent = text; };
+      const tell = (type, more) => parent.postMessage({ isStreamlitMessage: true, type: "streamlit:" + type, ...more }, "*");
+      // Numbers start at the clock, so a box that is opened again never repeats an earlier number.
+      let sent = Date.now(), answered = sent, shown = sent, sentAt = 0, times = [], cameras = [], chosen = null;
+
+      async function openCamera() {
+        video.srcObject?.getTracks().forEach((track) => track.stop());
+        const which = chosen ? { deviceId: { exact: chosen } } : { facingMode: { ideal: "environment" } };
+        for (let tries = 1; ; tries++) {
+          try {
+            video.srcObject = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: { ...which, width: { ideal: 1280 }, height: { ideal: 720 } },
+            });
+            await video.play();
+            break;
+          } catch (problem) {
+            if (problem.name !== "NotAllowedError" && tries < 6) { await pause(500); continue; } // still in use by the direct video
+            say(problem.name === "NotAllowedError"
+              ? "The camera is blocked. Click the sign beside the address, allow the camera and load this page again."
+              : "The camera did not open: " + problem.message);
+            return;
+          }
+        }
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        cameras = devices.filter((device) => device.kind === "videoinput").map((device) => device.deviceId);
+        other.hidden = cameras.length < 2;
+      }
+
+      function send() {
+        const scale = Math.min(1, LONGEST / Math.max(video.videoWidth, video.videoHeight));
+        small.width = Math.round(video.videoWidth * scale);
+        small.height = Math.round(video.videoHeight * scale);
+        smallContext.drawImage(video, 0, 0, small.width, small.height);
+        const value = { number: ++sent, picture: small.toDataURL("image/jpeg", 0.75).split(",")[1] };
+        sentAt = performance.now();
+        tell("setComponentValue", { value, dataType: "json" });
+      }
+
+      async function show(answer) {
+        const picture = new Image();
+        picture.src = "data:image/jpeg;base64," + answer.picture;
+        await picture.decode();
+        if (answer.number < shown) return; // a newer one has overtaken it
+        shown = answer.number;
+        if (view.width !== picture.width || view.height !== picture.height) {
+          view.width = picture.width;
+          view.height = picture.height;
+          view.style.aspectRatio = `${picture.width} / ${picture.height}`;
+        }
+        viewContext.drawImage(picture, 0, 0);
+        times = [...times, performance.now()].slice(-20);
+        const seconds = (times[times.length - 1] - times[0]) / 1000;
+        const speed = times.length === 20 ? `, about ${Math.round(19 / seconds)} per second` : "";
+        say(`Sending single pictures${speed}. This also works where a network blocks direct video.`);
+      }
+
+      async function run() {
+        await openCamera();
+        for (;;) {
+          await pause(PAUSE);
+          const busy = sent - answered >= WAITING && performance.now() - sentAt < 3000; // after 3 s, try again anyway
+          if (!busy && video.readyState >= 2 && video.videoWidth) send();
+        }
+      }
+
+      window.addEventListener("message", ({ data }) => {
+        const answer = data.type === "streamlit:render" && data.args.answer;
+        if (!answer || answer.number <= answered) return;
+        answered = answer.number;
+        if (answer.picture) show(answer); // none, when the model is still busy with an earlier one
+      });
+      other.onclick = () => {
+        const current = video.srcObject?.getVideoTracks()[0]?.getSettings().deviceId;
+        chosen = cameras[(cameras.indexOf(current) + 1) % cameras.length];
+        openCamera();
+      };
+      new ResizeObserver(() => tell("setFrameHeight", { height: Math.ceil(document.body.getBoundingClientRect().height) })).observe(document.body);
+      tell("componentReady", { apiVersion: 1 });
+      run();
+    </script>
+  </body>
+</html>

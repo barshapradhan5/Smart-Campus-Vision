@@ -6,7 +6,6 @@ Start it with:  streamlit run app.py
 
 from __future__ import annotations
 
-import base64
 import html
 import os
 import time
@@ -27,6 +26,7 @@ from vision.detectors import MODELS_DIR, available_models, one_name_per_object, 
 from vision.drawing import draw, hide_heads, show_whole
 from vision.history import ExperimentRecorder
 from vision.machine import best_for_this_computer
+from vision.page_video import page_camera, to_picture, to_text
 from vision.phone import PhoneCamera, connect, fetch_tool
 from vision.pipeline import START_TRACK_AT, Options, Pipeline, Snapshot, Worker, everyone_in
 from vision.regions import Region
@@ -41,6 +41,7 @@ IN_CLOUD = SETTINGS.device == "CPU" and os.environ.get("SCV_PROFILE") == "cloud"
 # Others in the same Wi-Fi may open the dashboard too, with their own webcam. Our phone is not for them.
 AT_THIS_COMPUTER = not IN_CLOUD and st.context.ip_address in (None, "127.0.0.1", "::1")
 DEFAULT_NAME = "Automatic" if SETTINGS.model == "auto" else "Default"
+PATIENCE = 10  # seconds without direct video (three are normal), then the page sends single pictures instead
 # Chart colours in a fixed order that people with colour blindness can also tell apart.
 CHART_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 # The guide's experiment table (section 6), in the order of the workshop's entry form.
@@ -216,6 +217,9 @@ with st.sidebar:
     if (playing, camera) != st.session_state.get("was", (False, "Webcam")):  # switched on, off or over: count afresh
         worker.reset(listening=playing)
         st.session_state.was = (playing, camera)
+        for old in ("offered_at", "shown"):
+            st.session_state.pop(old, None)
+    by_page = IN_CLOUD and ("by_page" in st.session_state or st.query_params.get("video") == "page")
 
     if SETTINGS.model == "auto" and not playing and st.button("Test speed again", type="tertiary"):
         del st.session_state.choice
@@ -277,10 +281,7 @@ live, photo, video, region_page, history_page, experiments = st.tabs(
 
 with live:
     if IN_CLOUD:
-        st.info(
-            "Press Start and allow the camera. If no picture appears, this network blocks live video: open Photo and "
-            "choose Camera. To use a phone's camera, open this page on the phone."
-        )
+        st.info("Press Start and allow the camera. To use a phone's camera, open this page in the phone's browser.")
     with st.container(key="phone_controls"):  # on a phone the left panel is folded away
         start_button("phone_start")
     centre, right = st.columns([3, 1], gap="medium")
@@ -298,8 +299,8 @@ with live:
                 source_video_track=create_video_source_track(phone_view, key="phone_view", fps=SETTINGS.camera_fps),
                 media_stream_constraints={"video": True, "audio": False},
             )
-        else:
-            webrtc_streamer(
+        elif not by_page:
+            direct = webrtc_streamer(
                 key="camera",
                 mode=WebRtcMode.SENDRECV,
                 desired_playing_state=playing,
@@ -316,6 +317,8 @@ with live:
                 },
                 async_processing=True,
             )
+            if playing and (direct.state.signalling or direct.state.playing):  # the camera is allowed and connecting
+                st.session_state.setdefault("offered_at", time.monotonic())
 
     with right:
         st.markdown("**Object count**")
@@ -358,6 +361,34 @@ def tiles_html(now: Snapshot) -> str:
         notes.append(f"The model stopped working: {now.error}. Try another model in the left panel.")
     lines = "".join(f'<div class="note">{html.escape(note)}</div>' for note in notes)
     return f'<div class="tiles">{tiles}</div>{lines}'
+
+
+@st.fragment
+def video_by_page() -> None:
+    """Runs again for every picture the browser sends, and gives back the newest result. See vision/page_video.py.
+
+    It does not wait for the model: Streamlit throws away what a run has not sent yet when the next picture arrives.
+    """
+    answer = None
+    if sent := st.session_state.get("page_camera"):
+        picture = to_picture(sent["picture"])
+        if picture is not None:
+            worker.submit(picture)
+        looked_at, found = worker.last_result
+        is_new = looked_at is not None and looked_at is not st.session_state.get("shown")
+        st.session_state.shown = looked_at
+        answer = {
+            "number": sent["number"],
+            "picture": to_text(draw(looked_at, found, region, blur)) if is_new else None,
+        }
+    page_camera(answer=answer, key="page_camera")
+    counts_box.html(counts_html(worker.snapshot))
+    tiles_box.html(tiles_html(worker.snapshot))
+
+
+if by_page and playing:
+    with centre:
+        video_by_page()
 
 
 def find_in_photo(picture: np.ndarray, detector) -> tuple[np.ndarray, dict[str, int]]:
@@ -511,8 +542,7 @@ def camera_html() -> str:
         return '<div class="note">Waiting for the camera...</div>'
     view = draw(picture, found, region, blur)
     small = cv2.resize(view, (640, round(640 * view.shape[0] / view.shape[1])), interpolation=cv2.INTER_AREA)
-    data = base64.b64encode(cv2.imencode(".jpg", small)[1]).decode()
-    return f'<img class="camera" alt="Camera picture with boxes" src="data:image/jpeg;base64,{data}">'
+    return f'<img class="camera" alt="Camera picture with boxes" src="data:image/jpeg;base64,{to_text(small)}">'
 
 
 def record(experiment: str, condition: str, target: str) -> dict:
@@ -546,7 +576,13 @@ if experiments.open:
             target = second.selectbox("Object to look for", labels, index=labels.index("bottle"))
         if experiment == "Confidence":  # try this setting without touching the slider
             worker.options = replace(worker.options, min_score=float(condition))
-        start_recording = third.button("Record 10 seconds", type="primary", width="stretch", disabled=not playing)
+        start_recording = third.button(
+            "Record 10 seconds",
+            type="primary",
+            width="stretch",
+            disabled=not playing or by_page,
+            help="Needs direct video, which this network blocks. Use another network or run.bat." if by_page else None,
+        )
         left, side = st.columns([1, 1], gap="medium")
         side.markdown(f"**Now:** {what_to_do}" if playing else "**Now:** press Start in the left panel.")
         camera_box = left.empty()
@@ -596,6 +632,13 @@ def update(shown: dict[str, str], name: str, box, content: str, force: bool = Fa
         shown[name] = content
 
 
+def video_is_blocked() -> bool:
+    """Online only: the camera is allowed and switched on, but its pictures do not arrive."""
+    if not (IN_CLOUD and playing and "offered_at" in st.session_state):
+        return False
+    return time.monotonic() - max(st.session_state.offered_at, worker.heard_at) > PATIENCE
+
+
 def keep_fresh() -> None:
     """Runs until the user clicks something, which starts this script again from the top.
 
@@ -623,8 +666,11 @@ def keep_fresh() -> None:
                 draw_history()
             else:
                 tiles_box.html(tiles_html(now))
-        if not playing:
+        if not playing or by_page:  # with single pictures, video_by_page() does this after each picture
             return
+        if video_is_blocked():
+            st.session_state.by_page = True
+            st.rerun()
         turn += 1
         time.sleep(0.25)
 
